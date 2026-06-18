@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="NEON SURGE - A neon arcade survival shooter. Survive the void, evolve your weapon, forge void pacts, defeat bosses.">
+  <meta name="theme-color" content="#06060c">
+  <title>NEON SURGE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="menu" class="overlay">
+      <h1 class="title">NEON SURGE</h1>
+      <p class="subtitle">Survive the neon void</p>
+      <div class="high-score-display">HIGH SCORE: <span id="menu-high-score">0</span></div>
+      <button id="start-btn" class="btn btn-primary">START</button>
+      <button id="archive-btn" class="btn btn-secondary">ARCHIVE</button>
+      <div class="controls-hint">
+        <span>WASD / Arrows — Move</span>
+        <span>Mouse — Aim</span>
+        <span>Auto-fire ON</span>
+        <span>Space — Pause</span>
+      </div>
+      <p class="tip">Auto-fire targets the nearest enemy. Collect XP, evolve your weapon, forge void pacts.</p>
+    </div>
+
+    <div id="hud" class="overlay hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="health-bar">
+            <div class="health-fill" id="health-fill"></div>
+            <span class="health-text" id="health-text">100</span>
+          </div>
+          <div class="pact-icons" id="pact-icons"></div>
+        </div>
+        <div class="hud-center">
+          <div id="biome-hud">
+            <span id="biome-name">NEON VOID</span>
+            <span class="compass">·</span>
+            <span id="compass-dist">0m</span>
+            <span class="compass">·</span>
+            <span id="depth-readout">D0.0</span>
+          </div>
+          <div class="score" id="score">0</div>
+          <div class="combo" id="combo"></div>
+          <div class="evolution-name" id="evolution-name"></div>
+        </div>
+        <div class="hud-right">
+          <div class="level-text">LV <span id="level">1</span></div>
+          <div class="xp-bar">
+            <div class="xp-fill" id="xp-fill"></div>
+          </div>
+        </div>
+      </div>
+      <div id="buff-icons"></div>
+      <div class="hud-panels">
+        <div id="objective-hud" class="info-panel hidden-panel">
+          <div class="panel-label">CONTRACT</div>
+          <div class="panel-main">STANDBY</div>
+        </div>
+        <div id="rival-hud" class="info-panel hidden-panel">
+          <div class="panel-label">RIVAL</div>
+          <div class="panel-main">SIGNAL SEARCH</div>
+        </div>
+        <div id="corruption-hud" class="info-panel">
+          <div class="panel-label">CORRUPTION</div>
+          <div class="panel-main">0</div>
+          <div class="panel-sub">CLEAN</div>
+        </div>
+        <div id="meta-hud" class="info-panel">
+          <div class="panel-label">SHARDS</div>
+          <div class="panel-main"><span id="run-shards">0</span></div>
+          <div class="panel-sub" id="active-chip">NO CHIP</div>
+        </div>
+      </div>
+      <div id="transmission" class="transmission hidden"></div>
+      <div id="boss-bar-container" class="hidden">
+        <div class="boss-label" id="boss-label">BOSS</div>
+        <div class="boss-bar">
+          <div class="boss-fill" id="boss-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay hidden">
+      <h2 class="title-small">PAUSED</h2>
+      <button id="resume-btn" class="btn btn-primary">RESUME</button>
+      <button id="quit-btn" class="btn btn-secondary">QUIT TO MENU</button>
+    </div>
+
+    <div id="gameover" class="overlay hidden">
+      <h2 class="title-small gameover-title">GAME OVER</h2>
+      <div class="final-score">SCORE: <span id="final-score">0</span></div>
+      <div class="high-score-display">HIGH SCORE: <span id="gameover-high-score">0</span></div>
+      <div class="stats">
+        <div>Level Reached: <span id="final-level">1</span></div>
+        <div>Enemies Defeated: <span id="final-kills">0</span></div>
+        <div>Time Survived: <span id="final-time">0:00</span></div>
+        <div>Pacts Forged: <span id="final-pacts">0</span></div>
+        <div>Void Shards: <span id="final-shards">0</span></div>
+      </div>
+      <button id="restart-btn" class="btn btn-primary">PLAY AGAIN</button>
+      <button id="menu-btn" class="btn btn-secondary">MAIN MENU</button>
+    </div>
+
+    <div id="levelup" class="overlay hidden">
+      <h2 class="title-small">LEVEL <span id="levelup-level">2</span></h2>
+      <p class="subtitle">Choose an upgrade</p>
+      <div class="upgrade-cards" id="upgrade-cards"></div>
+    </div>
+
+    <div id="voidpact" class="overlay hidden">
+      <h2 class="title-small pact-title">VOID PACT</h2>
+      <p class="subtitle pact-subtitle">Level <span id="pact-level">10</span> — Choose your burden</p>
+      <div class="pact-cards" id="pact-cards"></div>
+      <p class="pact-warning">Pacts are permanent and stack. Choose wisely.</p>
+    </div>
+
+    <div id="corruption" class="overlay hidden">
+      <h2 class="title-small corruption-title">CORRUPTION BREACH</h2>
+      <p class="subtitle pact-subtitle">A boss death rewrites this run</p>
+      <div class="corruption-cards" id="corruption-cards"></div>
+      <p class="pact-warning">Choose the rule that will haunt the next depth.</p>
+    </div>
+
+    <div id="archive" class="overlay hidden">
+      <h2 class="title-small archive-title">THE ARCHIVE</h2>
+      <div class="archive-summary">
+        <div>VOID SHARDS <span id="archive-shards">0</span></div>
+        <div>TOTAL SHARDS <span id="meta-shards">0</span></div>
+      </div>
+      <div class="archive-stats" id="archive-stats"></div>
+      <div class="chip-grid" id="chip-grid"></div>
+      <div class="archive-actions">
+        <button id="archive-close-btn" class="btn btn-primary">BACK</button>
+        <button id="reset-profile-btn" class="btn btn-secondary">RESET PROFILE</button>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
