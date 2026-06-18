@@ -79,11 +79,6 @@
           <div class="panel-main"><span id="run-shards">0</span></div>
           <div class="panel-sub" id="active-chip">NO CHIP</div>
         </div>
-        <div id="status-hud" class="info-panel">
-          <div class="panel-label">BUILD</div>
-          <div class="panel-main" id="skill-count">1 SKILL</div>
-          <div class="panel-sub" id="defense-readout">A0 E0 ES0</div>
-        </div>
       </div>
       <div id="transmission" class="transmission hidden"></div>
       <div id="boss-bar-container" class="hidden">
@@ -97,8 +92,6 @@
     <div id="pause" class="overlay hidden">
       <h2 class="title-small">PAUSED</h2>
       <button id="resume-btn" class="btn btn-primary">RESUME</button>
-      <button id="inventory-btn" class="btn btn-secondary">INVENTORY</button>
-      <button id="passive-btn" class="btn btn-secondary">PASSIVES</button>
       <button id="quit-btn" class="btn btn-secondary">QUIT TO MENU</button>
     </div>
 
@@ -149,28 +142,6 @@
         <button id="archive-close-btn" class="btn btn-primary">BACK</button>
         <button id="reset-profile-btn" class="btn btn-secondary">RESET PROFILE</button>
       </div>
-    </div>
-
-    <div id="inventory" class="overlay hidden">
-      <h2 class="title-small archive-title">INVENTORY</h2>
-      <p class="subtitle" id="equipment-summary">No gear equipped</p>
-      <div class="inventory-grid" id="inventory-grid"></div>
-      <button id="inventory-close-btn" class="btn btn-primary">BACK</button>
-    </div>
-
-    <div id="passives" class="overlay hidden">
-      <h2 class="title-small archive-title">PASSIVE TREE</h2>
-      <p class="subtitle">Points: <span id="passive-points">0</span></p>
-      <div class="passive-grid" id="passive-grid"></div>
-      <button id="passive-close-btn" class="btn btn-primary">BACK</button>
-    </div>
-
-    <div id="merchant" class="overlay hidden">
-      <h2 class="title-small archive-title">RIFT MERCHANT</h2>
-      <p class="subtitle">Buy gear with shards or sell inventory for shards and XP</p>
-      <div class="merchant-grid" id="merchant-grid"></div>
-      <button id="merchant-sell-btn" class="btn btn-secondary">SELL ALL UNEQUIPPED</button>
-      <button id="merchant-close-btn" class="btn btn-primary">LEAVE</button>
     </div>
   </div>
   <script src="game.js"></script>
