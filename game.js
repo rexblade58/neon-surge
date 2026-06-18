@@ -839,57 +839,6 @@ class Goblin {
   }
 }
 
-class RivalCache {
-  constructor(x, y, rival) {
-    this.x = x; this.y = y; this.radius = 18; this.dead = false;
-    this.rival = rival;
-    this.pulse = 0; this.life = 24;
-    const pool = [
-      { id:'overdrive', name:'RIVAL OVERDRIVE', color:'#ff2d75', desc:'+damage and fire rate', apply:p=>{ p.bulletDamage += 1; p.fireRate *= 0.92; } },
-      { id:'phaseboots', name:'PHASE BOOTS', color:'#00f0ff', desc:'+speed and dodge room', apply:p=>{ p.speed *= 1.1; p.invuln = Math.max(p.invuln, 1.2); } },
-      { id:'voidcore', name:'VOID CORE', color:'#b794f6', desc:'+pierce and magnet', apply:p=>{ p.pierce += 1; p.magnetRange *= 1.25; } },
-      { id:'lifeforge', name:'LIFEFORGE', color:'#00ff88', desc:'+max health and regen', apply:p=>{ p.maxHealth += 18; p.health = Math.min(p.maxHealth, p.health + 36); p.regen += 0.5; } },
-      { id:'duelist', name:'DUELIST CIRCUIT', color:'#ffd23f', desc:'+projectile and rival resistance', apply:p=>{ p.multishot += 1; Game.rivalDamageTakenMult *= 0.9; } },
-    ];
-    this.gear = pool[randInt(0, pool.length - 1)];
-  }
-  update(dt) {
-    this.pulse += dt * 5; this.life -= dt;
-    if (this.life <= 0) this.dead = true;
-    if (dist(this.x, this.y, Game.player.x, Game.player.y) < this.radius + Game.player.radius) this.collect();
-  }
-  collect() {
-    if (this.dead) return;
-    this.dead = true;
-    this.gear.apply(Game.player);
-    Game.powerLevel += 2;
-    Game.checkEvolution();
-    Game.transmit('RIVAL CACHE', this.gear.name + ' installed.', this.gear.color);
-    spawnFloatText(this.x, this.y - 24, this.gear.name, this.gear.color, 20);
-    spawnParticles(this.x, this.y, 36, this.gear.color, 320, 5, 0.7);
-    Audio.levelup();
-  }
-  render() {
-    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(Game.time * 1.4);
-    const r = this.radius + Math.sin(this.pulse) * 3;
-    ctx.shadowBlur = 24; ctx.shadowColor = this.gear.color;
-    ctx.strokeStyle = this.gear.color; ctx.fillStyle = this.gear.color; ctx.lineWidth = 3;
-    ctx.globalAlpha = clamp(this.life / 2, 0.35, 1);
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU;
-      const rr = i % 2 === 0 ? r : r * 0.55;
-      const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
-      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-    }
-    ctx.closePath(); ctx.stroke();
-    ctx.globalAlpha = 0.25; ctx.fill();
-    ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Orbitron'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('R', 0, 1);
-    ctx.restore(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-  }
-}
-
 class Shrine {
   constructor(x, y) {
     this.x = x; this.y = y; this.radius = 18; this.dead = false;
@@ -1477,21 +1426,17 @@ class RivalSurvivor {
     this.color = archetype.color;
     const a = rand(0, TAU), r = Math.max(W, H) * 0.5;
     this.x = Game.player.x + Math.cos(a) * r; this.y = Game.player.y + Math.sin(a) * r;
-    this.nemesisRank = Game.rivalNemesisRank || 0;
-    this.radius = 15; this.level = 1 + Math.floor(this.nemesisRank * 0.7); this.xp = 0; this.lifetimeXP = 0; this.xpNeeded = 7;
-    this.maxHealth = (archetype.id === 'bulwark' ? 150 : 100) + this.nemesisRank * 28;
+    this.radius = 15; this.level = 1; this.xp = 0; this.xpNeeded = 7;
+    this.maxHealth = archetype.id === 'bulwark' ? 150 : 100;
     this.health = this.maxHealth;
-    this.speed = 230 * archetype.speed * (1 + this.nemesisRank * 0.035);
-    this.fireRate = 0.72 * archetype.fire * Math.max(0.74, 1 - this.nemesisRank * 0.025);
+    this.speed = 230 * archetype.speed;
+    this.fireRate = 0.72 * archetype.fire;
     this.fireTimer = 0.8; this.dashTimer = 2;
-    this.damage = (1.4 + this.nemesisRank * 0.18) * archetype.damage;
-    this.multishot = 1 + Math.floor(this.nemesisRank / 3); this.pierce = Math.floor(this.nemesisRank / 4);
-    this.down = false; this.respawnTimer = 0; this.attackPlayerTimer = 1.5;
-    this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.strafeTimer = rand(1.2, 2.4);
-    this.duelTimer = rand(4, 8); this.burstShots = 0; this.burstGap = 0;
+    this.damage = 1.4 * archetype.damage;
+    this.multishot = 1; this.pierce = 0;
+    this.down = false; this.respawnTimer = 0; this.attackPlayerTimer = 5;
     this.evolution = 'SEEKER';
-    for (let i = 1; i < this.level; i++) this.upgrade(true);
-    Game.transmit(this.name, this.nemesisRank ? 'I learned your pattern. Round ' + (this.nemesisRank + 1) + '.' : 'I found your volume. Try to keep up.', this.color);
+    Game.transmit(this.name, 'I found your volume. Try to keep up.', this.color);
   }
   update(dt) {
     if (this.down) {
@@ -1499,31 +1444,20 @@ class RivalSurvivor {
       if (this.respawnTimer <= 0) this.revive();
       return;
     }
-    this.fireTimer -= dt; this.dashTimer -= dt; this.attackPlayerTimer -= dt; this.strafeTimer -= dt; this.duelTimer -= dt; this.burstGap -= dt;
-    if (this.strafeTimer <= 0) { this.strafeDir *= -1; this.strafeTimer = rand(1.0, 2.2); }
+    this.fireTimer -= dt; this.dashTimer -= dt; this.attackPlayerTimer -= dt;
     this.collectOrbs();
     const target = this.chooseMoveTarget();
     let ax = 0, ay = 0;
-    const playerD = dist(this.x, this.y, Game.player.x, Game.player.y);
-    const duel = this.shouldDuelPlayer(playerD);
     if (target) {
       const d = dist(this.x, this.y, target.x, target.y);
       const ang = angleTo(this.x, this.y, target.x, target.y);
-      let desired = this.health < this.maxHealth * 0.28 ? -1 : (d > 120 ? 1 : 0.25);
-      if (target === Game.player) {
-        const ideal = 260 - Math.min(70, this.nemesisRank * 8);
-        desired = d < ideal - 35 ? -1 : d > ideal + 65 ? 1 : 0.08;
-        const tang = ang + Math.PI / 2 * this.strafeDir;
-        ax += Math.cos(tang) * (1.15 + this.nemesisRank * 0.05);
-        ay += Math.sin(tang) * (1.15 + this.nemesisRank * 0.05);
-      }
+      const desired = this.health < this.maxHealth * 0.28 ? -1 : (d > 120 ? 1 : 0.25);
       ax += Math.cos(ang) * desired; ay += Math.sin(ang) * desired;
     }
     const avoid = this.avoidBullets();
-    const playerBulletAvoid = this.avoidPlayerBullets();
-    ax += avoid.x * 1.5 + playerBulletAvoid.x * 2.4; ay += avoid.y * 1.5 + playerBulletAvoid.y * 2.4;
+    ax += avoid.x * 1.5; ay += avoid.y * 1.5;
     const mag = Math.hypot(ax, ay) || 1;
-    const dash = this.dashTimer <= 0 && (avoid.hot || playerBulletAvoid.hot || (duel && Math.random() < 0.012));
+    const dash = this.dashTimer <= 0 && (avoid.hot || Math.random() < 0.005);
     if (dash) this.dashTimer = 2.6 - Math.min(1, Game.depth * 0.02);
     const speed = this.speed * (dash ? 2.2 : 1) * (1 + Game.rivalAggro * 0.08);
     this.x += (ax / mag) * speed * dt; this.y += (ay / mag) * speed * dt;
@@ -1533,9 +1467,7 @@ class RivalSurvivor {
   }
   chooseMoveTarget() {
     const obj = Game.objectives && Game.objectives.active;
-    const playerD = dist(this.x, this.y, Game.player.x, Game.player.y);
-    if (this.shouldDuelPlayer(playerD)) return Game.player;
-    if (obj && obj.x != null && Math.random() < 0.55 + Game.rivalAggro * 0.06) return obj;
+    if (obj && obj.x != null && Math.random() < 0.72 + Game.rivalAggro * 0.08) return obj;
     let nearestOrb = null, orbD = Infinity;
     for (const o of Game.orbs) {
       const d = dist(this.x, this.y, o.x, o.y);
@@ -1544,13 +1476,6 @@ class RivalSurvivor {
     if (nearestOrb && orbD < 520) return nearestOrb;
     return this.findTargetEnemy() || Game.player;
   }
-  shouldDuelPlayer(playerD) {
-    if (this.health < this.maxHealth * 0.22) return false;
-    if (playerD < 330) return true;
-    if (this.duelTimer <= 0 && playerD < 720) return true;
-    if (Game.bossActive && playerD < 520 && Math.random() < 0.35) return true;
-    return false;
-  }
   avoidBullets() {
     let x = 0, y = 0, hot = false;
     for (const eb of Game.enemyBullets) {
@@ -1558,25 +1483,6 @@ class RivalSurvivor {
       if (d < 95) {
         const a = angleTo(eb.x, eb.y, this.x, this.y);
         x += Math.cos(a) * (1 - d / 95); y += Math.sin(a) * (1 - d / 95); hot = true;
-      }
-    }
-    return { x, y, hot };
-  }
-  avoidPlayerBullets() {
-    let x = 0, y = 0, hot = false;
-    for (const b of Game.bullets) {
-      if (b.dead) continue;
-      const d = dist(this.x, this.y, b.x, b.y);
-      if (d > 130) continue;
-      const toRival = angleTo(b.x, b.y, this.x, this.y);
-      const bulletA = Math.atan2(b.vy, b.vx);
-      const alignment = Math.cos(bulletA - toRival);
-      if (alignment > 0.25 || d < 70) {
-        const dodgeA = bulletA + Math.PI / 2 * this.strafeDir;
-        const force = (1 - d / 130) * (alignment > 0.25 ? 1.4 : 0.8);
-        x += Math.cos(dodgeA) * force;
-        y += Math.sin(dodgeA) * force;
-        hot = true;
       }
     }
     return { x, y, hot };
@@ -1605,50 +1511,33 @@ class RivalSurvivor {
     return best;
   }
   fireAtTargets() {
-    if (this.burstShots > 0 && this.burstGap <= 0) {
-      this.fireSingle(Game.player, true);
-      this.burstShots--;
-      this.burstGap = 0.13;
-      return;
-    }
     if (this.fireTimer > 0) return;
     const pressure = Game.objectives && Game.objectives.active && Game.objectives.active.type === 'cache';
     const canDuel = this.attackPlayerTimer <= 0 || pressure || Game.hasCorruption('rivalfury');
-    const playerD = dist(this.x, this.y, Game.player.x, Game.player.y);
-    const target = canDuel && playerD < 650 && (this.shouldDuelPlayer(playerD) || Math.random() < 0.28 + Game.rivalAggro * 0.08)
+    const target = canDuel && dist(this.x, this.y, Game.player.x, Game.player.y) < 480 && Math.random() < 0.18 + Game.rivalAggro * 0.08
       ? Game.player
       : this.findTargetEnemy();
     if (!target) return;
-    this.fireTimer = Math.max(0.28, this.fireRate - this.level * 0.008);
-    if (target === Game.player) {
-      this.attackPlayerTimer = rand(1.6, 3.4);
-      this.duelTimer = rand(3.5, 7);
-      this.burstShots = this.level >= 5 ? 1 + Math.floor(this.nemesisRank / 3) : 0;
-      this.burstGap = 0.13;
-    }
-    this.fireSingle(target, target === Game.player);
-  }
-  fireSingle(target, duelShot) {
-    if (!target || (duelShot && !Game.player)) return;
+    this.fireTimer = Math.max(0.32, this.fireRate - this.level * 0.007);
+    if (target === Game.player) this.attackPlayerTimer = rand(3.8, 6.4);
     const a = angleTo(this.x, this.y, target.x, target.y);
-    const count = Math.min(this.multishot, duelShot ? 2 : 3);
+    const count = Math.min(this.multishot, target === Game.player ? 2 : 3);
     const spread = count > 1 ? 0.16 : 0;
-    const speed = (duelShot ? 560 : 500) + this.level * 8;
+    const speed = 500 + this.level * 8;
     for (let i = 0; i < count; i++) {
       const aa = a + (i - (count - 1) / 2) * spread;
       Game.rivalBullets.push(new RivalBullet(this.x + Math.cos(aa) * this.radius, this.y + Math.sin(aa) * this.radius,
-        Math.cos(aa) * speed, Math.sin(aa) * speed, this.damage, duelShot ? 'player' : 'enemy'));
+        Math.cos(aa) * speed, Math.sin(aa) * speed, this.damage, target === Game.player ? 'player' : 'enemy'));
     }
   }
   gainXP(amount) {
     this.xp += amount;
-    this.lifetimeXP += amount;
     while (this.xp >= this.xpNeeded) {
       this.xp -= this.xpNeeded; this.level++; this.xpNeeded = Math.floor(this.xpNeeded * 1.28 + 3);
       this.upgrade();
     }
   }
-  upgrade(silent) {
+  upgrade() {
     const id = this.archetype.id;
     if (id === 'storm') { this.fireRate *= 0.93; if (this.level % 4 === 0) this.multishot++; }
     else if (id === 'bulwark') { this.maxHealth += 32; this.health += 32; this.damage += 0.3; }
@@ -1657,10 +1546,8 @@ class RivalSurvivor {
     else { this.multishot += this.level % 4 === 0 ? 1 : 0; this.pierce++; this.speed *= 1.03; }
     if (this.level === 4) this.evolution = this.style + ' I';
     if (this.level === 8) this.evolution = this.style + ' II';
-    if (!silent) {
-      spawnFloatText(this.x, this.y - 26, this.evolution, this.color, 18);
-      UI.updateRival();
-    }
+    spawnFloatText(this.x, this.y - 26, this.evolution, this.color, 18);
+    UI.updateRival();
   }
   takeDamage(amount) {
     if (this.down) return;
@@ -1669,17 +1556,12 @@ class RivalSurvivor {
     if (this.health <= 0) this.defeat();
   }
   defeat() {
-    this.down = true; this.health = 0; this.respawnTimer = 999;
+    this.down = true; this.health = 0; this.respawnTimer = Math.max(10, 18 - Game.bossTier);
     Game.rivalDefeats++;
-    Game.rivalNemesisRank++;
     Profile.data.stats.rivalDefeats++;
-    const xpDrop = clamp(Math.floor(10 + this.level * 4 + this.lifetimeXP * 0.75), 14, 80);
-    const shards = Profile.addShards(45 + this.level * 8 + Game.rivalNemesisRank * 10);
+    const shards = Profile.addShards(35 + this.level * 5);
     Game.addScore(750 + this.level * 80);
-    for (let i = 0; i < xpDrop; i++) Game.orbs.push(new XPOrb(this.x + rand(-45,45), this.y + rand(-45,45)));
-    Game.loot.push(new RivalCache(this.x, this.y, this));
-    Game.rivalSpawnTimer = Math.max(8, 18 - Game.rivalNemesisRank);
-    Game.transmit('DIRECTOR', this.name + ' dropped a Rival Cache, ' + xpDrop + ' XP, +' + shards + ' shards. Next rival rank +' + Game.rivalNemesisRank + '.', '#ffd23f');
+    Game.transmit('DIRECTOR', this.name + ' collapsed. +' + shards + ' shards.', '#ffd23f');
     spawnParticles(this.x, this.y, 42, this.color, 360, 5, 0.8);
     Audio.bigExplode();
   }
@@ -1826,9 +1708,9 @@ class ObjectiveManager {
 
 const Game = {
   state: 'menu', player: null,
-  bullets: [], enemies: [], enemyBullets: [], rivalBullets: [], orbs: [], loot: [], phantomTrails: [],
+  bullets: [], enemies: [], enemyBullets: [], rivalBullets: [], orbs: [], phantomTrails: [],
   hazards: [], shrines: [], goblin: null,
-  rival: null, rivalSpawnTimer: 16, rivalDefeats: 0, rivalNemesisRank: 0,
+  rival: null, rivalSpawnTimer: 16, rivalDefeats: 0,
   boss: null, bossActive: false, bossKillTime: -10, showBossBar: false, bossTier: 0, nextBossType: 0, bossCountdown: 0,
   score: 0, highScore: 0, combo: 0, comboTimer: 0,
   level: 1, xp: 0, xpNeeded: 8,
@@ -1877,9 +1759,9 @@ const Game = {
     Audio.init();
     this.state = 'playing';
     this.player = new Player();
-    this.bullets = []; this.enemies = []; this.enemyBullets = []; this.rivalBullets = []; this.orbs = []; this.loot = []; this.phantomTrails = [];
+    this.bullets = []; this.enemies = []; this.enemyBullets = []; this.rivalBullets = []; this.orbs = []; this.phantomTrails = [];
     this.hazards = []; this.shrines = []; this.goblin = null;
-    this.rival = null; this.rivalSpawnTimer = 12; this.rivalDefeats = 0; this.rivalNemesisRank = 0;
+    this.rival = null; this.rivalSpawnTimer = 12; this.rivalDefeats = 0;
     this.boss = null; this.bossActive = false; this.showBossBar = false; this.bossTier = 0; this.nextBossType = 0; this.bossCountdown = 0;
     this.score = 0; this.combo = 0; this.comboTimer = 0;
     this.level = 1; this.xp = 0; this.xpNeeded = 8;
@@ -2289,7 +2171,6 @@ const Game = {
     this.cam.x = lerp(this.cam.x, this.player.x, 0.1);
     this.cam.y = lerp(this.cam.y, this.player.y, 0.1);
 
-    if (this.rival && this.rival.down && this.rival.respawnTimer > 100) this.rival = null;
     if (!this.rival && this.time > 10) {
       this.rivalSpawnTimer -= dt;
       if (this.rivalSpawnTimer <= 0) this.rival = new RivalSurvivor();
@@ -2322,8 +2203,6 @@ const Game = {
     this.enemyBullets = this.enemyBullets.filter(eb => !eb.dead);
     for (const o of this.orbs) o.update(dt);
     this.orbs = this.orbs.filter(o => !o.dead);
-    for (const item of this.loot) item.update(dt);
-    this.loot = this.loot.filter(item => !item.dead);
     for (const h of this.hazards) h.update(dt);
     this.hazards = this.hazards.filter(h => !h.dead);
     for (const s of this.shrines) s.update(dt);
@@ -2446,7 +2325,6 @@ const Game = {
     if (this.objectives) this.objectives.render();
     for (const s of this.shrines) s.render();
     for (const o of this.orbs) o.render();
-    for (const item of this.loot) item.render();
     for (const b of this.bullets) b.render();
     for (const rb of this.rivalBullets) rb.render();
     for (const eb of this.enemyBullets) eb.render();
@@ -2670,7 +2548,7 @@ const UI = {
     const hp = r.down ? 0 : clamp(r.health / r.maxHealth, 0, 1) * 100;
     const status = r.down ? `REBOOT ${Math.ceil(r.respawnTimer)}s` : r.evolution;
     panel.style.setProperty('--panel-accent', r.color);
-    panel.innerHTML = `<div class="panel-label">RIVAL ${r.level} / N${r.nemesisRank}</div><div class="panel-main">${r.name}</div><div class="panel-sub">${status}</div><div class="mini-bar rival"><span style="width:${hp}%"></span></div>`;
+    panel.innerHTML = `<div class="panel-label">RIVAL ${r.level}</div><div class="panel-main">${r.name}</div><div class="panel-sub">${status}</div><div class="mini-bar rival"><span style="width:${hp}%"></span></div>`;
   },
   updateCorruption() {
     const panel = document.getElementById('corruption-hud');
