@@ -389,11 +389,8 @@ class Player {
   }
   takeDamage(amount) {
     if (this.invuln > 0 || this.buffs.shield) return;
-    const incomingMult = Game.incomingDamageMult || 1;
-    const maxChunk = Math.max(8, this.maxHealth * (Game.maxHitChunk || 0.24));
-    const finalDamage = Math.min(amount * incomingMult, maxChunk);
-    this.health -= finalDamage;
-    this.invuln = finalDamage >= this.maxHealth * 0.18 ? 1.0 : 0.8;
+    this.health -= amount * (Game.pactDamageMult || 1);
+    this.invuln = 0.8;
     Game.combo = 0;
     Game.shake = Math.max(Game.shake, 10);
     Game.hitPause = 0.08;
@@ -1223,7 +1220,7 @@ const PACTS = [
   { id:'swarm', name:'PACT OF THE SWARM', icon:'🦗', desc:'+2 projectiles. Enemies spawn 60% faster.', apply:p=>{ p.multishot += 2; Game.pactSpawnMod *= 0.625; } },
   { id:'stillness', name:'PACT OF STILLNESS', icon:'🧊', desc:'+50% bullet speed, +3 pierce. -35% move speed.', apply:p=>{ p.bulletSpeed *= 1.5; p.pierce += 3; p.speed *= 0.65; } },
   { id:'blood', name:'PACT OF BLOOD', icon:'🩸', desc:'+40% damage, +30% fire rate. Lose 1 HP/sec.', apply:p=>{ p.bulletDamage *= 1.4; p.fireRate *= 0.7; p.regen -= 1; } },
-  { id:'mirror', name:'PACT OF THE MIRROR', icon:'M', desc:'Bullets ricochet to nearest foe. Take +35% damage.', apply:p=>{ p.ricochet = true; Game.incomingDamageMult *= 1.35; } },
+  { id:'mirror', name:'PACT OF THE MIRROR', icon:'🪞', desc:'Bullets ricochet to nearest foe. Take 2x damage.', apply:p=>{ p.ricochet = true; Game.pactDamageMult = 2; } },
 ];
 
 const BOSS_TYPES = ['warden', 'splitter', 'storm'];
@@ -1719,7 +1716,7 @@ const Game = {
   spawnTimer: 0, bossTimer: 45, gridOffset: 0,
   reducedMotion: false,
   pactsForged: 0, availablePacts: [], activePacts: [],
-  pactSpawnMod: 1, pactDamageMult: 1, incomingDamageMult: 1, maxHitChunk: 0.24, xpMult: 1, enemyHpMult: 1, surgeSpeedMod: 1,
+  pactSpawnMod: 1, pactDamageMult: 1, xpMult: 1, enemyHpMult: 1, surgeSpeedMod: 1,
   surge: null, surgeTimer: 90, surgeActive: false,
   powerLevel: 0,
   depth: 0, threat: 1, biomeLoopTier: 0,
@@ -1769,7 +1766,7 @@ const Game = {
     this.shake = 0; this.hitPause = 0; this.damageFlash = 0; this.levelUpFlash = 0;
     this.spawnTimer = 1; this.bossTimer = 45; this.bossKillTime = -10;
     this.pactsForged = 0; this.availablePacts = PACTS.map(p=>p.id); this.activePacts = [];
-    this.pactSpawnMod = 1; this.pactDamageMult = 1; this.incomingDamageMult = 1; this.maxHitChunk = 0.24; this.xpMult = 1; this.enemyHpMult = 1; this.surgeSpeedMod = 1;
+    this.pactSpawnMod = 1; this.pactDamageMult = 1; this.xpMult = 1; this.enemyHpMult = 1; this.surgeSpeedMod = 1;
     this.surge = null; this.surgeTimer = 90; this.surgeActive = false;
     this.powerLevel = 0;
     this.depth = 0; this.threat = 1; this.biomeLoopTier = 0;
@@ -2122,7 +2119,7 @@ const Game = {
 
     // --- threat: damage multiplier the world deals. Grows with depth AND player power ---
     // The stronger the build, the faster threat rises — self-balancing.
-    this.threat = 1 + this.depth * 0.03 + this.powerLevel * 0.018 + this.corruptions.length * 0.02;
+    this.threat = 1 + this.depth * 0.038 + this.powerLevel * 0.025 + this.corruptions.length * 0.025;
 
     // --- Enemy HP scales against the player's REAL damage output ---
     // Compute expected DPS directly from stats: this is what makes "too many projectiles
@@ -2254,7 +2251,7 @@ const Game = {
       if (rb.dead) continue;
       if (rb.target === 'player') {
         if (dist(rb.x, rb.y, this.player.x, this.player.y) < rb.radius + this.player.radius) {
-          this.player.takeDamage(rb.damage * 4.5 * this.rivalDamageTakenMult * (1 + this.rivalAggro * 0.15));
+          this.player.takeDamage(rb.damage * 8 * this.rivalDamageTakenMult * (1 + this.rivalAggro * 0.2));
           rb.dead = true;
         }
         continue;
@@ -2277,7 +2274,7 @@ const Game = {
     for (const e of this.enemies) {
       if (dist(e.x, e.y, this.player.x, this.player.y) < e.radius + this.player.radius) {
         if (e.type === 'goblin') continue;
-        const baseDmg = e.type === 'leech' ? 9 : 7;
+        const baseDmg = e.type === 'leech' ? 14 : 10;
         this.player.takeDamage(baseDmg * this.threat);
         if (!e.elite && e.type !== 'tank' && e.type !== 'frost' && e.type !== 'cinder') e.takeDamage(99);
         else e.takeDamage(20);
@@ -2285,7 +2282,7 @@ const Game = {
     }
     for (const eb of this.enemyBullets) {
       if (dist(eb.x, eb.y, this.player.x, this.player.y) < eb.radius + this.player.radius) {
-        this.player.takeDamage(6 * this.threat); eb.dead = true;
+        this.player.takeDamage(10 * this.threat); eb.dead = true;
       } else if (this.rival && !this.rival.down && dist(eb.x, eb.y, this.rival.x, this.rival.y) < eb.radius + this.rival.radius) {
         this.rival.takeDamage(8 * this.threat);
         eb.dead = true;
@@ -2293,7 +2290,7 @@ const Game = {
     }
     if (this.boss && this.boss.entered) {
       if (dist(this.boss.x, this.boss.y, this.player.x, this.player.y) < this.boss.radius + this.player.radius) {
-        this.player.takeDamage(10 * this.threat);
+        this.player.takeDamage(15 * this.threat);
       }
     }
     for (let i = this.phantomTrails.length - 1; i >= 0; i--) {
