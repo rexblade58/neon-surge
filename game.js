@@ -26,32 +26,17 @@ const angleTo = (x1, y1, x2, y2) => Math.atan2(y2 - y1, x2 - x1);
 
 const BIOME_RING = 1600;
 const BIOMES = [
-  { id:'void', name:'NEON VOID', bg:'#06060c', grid:'rgba(0,240,255,0.035)', gridSize:50, ambient:'#00f0ff', motif:'stars', ambientRate:0, enemies:['drone','shooter','splitter'], hazard:null },
-  { id:'crystal', name:'CRYSTAL CAVERNS', bg:'#0c0612', grid:'rgba(255,45,200,0.05)', gridSize:60, ambient:'#ff2dc8', motif:'crystals', ambientRate:0.4, enemies:['shard','shardbrute','splitter','shooter'], hazard:'spike' },
-  { id:'plasma', name:'PLASMA FIELD', bg:'#120a06', grid:'rgba(255,180,40,0.05)', gridSize:55, ambient:'#ffb428', motif:'arcs', ambientRate:0.6, enemies:['wisp','spark','shooter','tank'], hazard:'lightning' },
-  { id:'frozen', name:'FROZEN EXPANSE', bg:'#06101a', grid:'rgba(180,230,255,0.06)', gridSize:48, ambient:'#b4e6ff', motif:'snow', ambientRate:0.3, enemies:['frost','iceshard','splitter','tank'], hazard:'ice' },
-  { id:'infernal', name:'INFERNAL RIFT', bg:'#160606', grid:'rgba(255,90,40,0.06)', gridSize:52, ambient:'#ff5a28', motif:'embers', ambientRate:0.5, enemies:['ember','cinder','tank','shooter'], hazard:'lava' },
-  { id:'singularity', name:'THE SINGULARITY', bg:'#080612', grid:'rgba(180,100,255,0.05)', gridSize:58, ambient:'#b464ff', motif:'rings', ambientRate:0.5, enemies:['leech','singular','splitter','tank'], hazard:'gravity' },
+  { id:'void', name:'NEON VOID', bg:'#06060c', grid:'rgba(0,240,255,0.035)', gridSize:50, ambient:'#00f0ff', ambientRate:0, enemies:['drone','shooter','splitter'], hazard:null },
+  { id:'crystal', name:'CRYSTAL CAVERNS', bg:'#0c0612', grid:'rgba(255,45,200,0.05)', gridSize:60, ambient:'#ff2dc8', ambientRate:0.4, enemies:['shard','shardbrute','splitter','shooter'], hazard:'spike' },
+  { id:'plasma', name:'PLASMA FIELD', bg:'#120a06', grid:'rgba(255,180,40,0.05)', gridSize:55, ambient:'#ffb428', ambientRate:0.6, enemies:['wisp','spark','shooter','tank'], hazard:'lightning' },
+  { id:'frozen', name:'FROZEN EXPANSE', bg:'#06101a', grid:'rgba(180,230,255,0.06)', gridSize:48, ambient:'#b4e6ff', ambientRate:0.3, enemies:['frost','iceshard','splitter','tank'], hazard:'ice' },
+  { id:'infernal', name:'INFERNAL RIFT', bg:'#160606', grid:'rgba(255,90,40,0.06)', gridSize:52, ambient:'#ff5a28', ambientRate:0.5, enemies:['ember','cinder','tank','shooter'], hazard:'lava' },
+  { id:'singularity', name:'THE SINGULARITY', bg:'#080612', grid:'rgba(180,100,255,0.05)', gridSize:58, ambient:'#b464ff', ambientRate:0.5, enemies:['leech','singular','splitter','tank'], hazard:'gravity' },
 ];
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 let W = 0, H = 0, dpr = 1;
-
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return { r:(n >> 16) & 255, g:(n >> 8) & 255, b:n & 255 };
-}
-
-function rgbToHex(c) {
-  const h = v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0');
-  return '#' + h(c.r) + h(c.g) + h(c.b);
-}
-
-function mixHex(a, b, t) {
-  const ca = hexToRgb(a), cb = hexToRgb(b);
-  return rgbToHex({ r:lerp(ca.r, cb.r, t), g:lerp(ca.g, cb.g, t), b:lerp(ca.b, cb.b, t) });
-}
 
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -68,7 +53,6 @@ resize();
 
 const Audio = {
   ctx: null,
-  last: {},
   init() {
     if (this.ctx) return;
     try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
@@ -108,10 +92,7 @@ const Audio = {
     src.start(t);
   },
   shoot() { this.tone(800, 'square', 0.04, 0.025, 400); },
-  hit() {
-    if (!this.allow('hit', 0.045)) return;
-    this.tone(260, 'triangle', 0.045, 0.018, 140);
-  },
+  hit() { this.tone(300, 'square', 0.06, 0.04, 120); },
   explode() { this.noise(0.25, 0.06, 800); },
   bigExplode() { this.noise(0.6, 0.12, 400); },
   levelup() {
@@ -121,10 +102,7 @@ const Audio = {
   },
   damage() { this.tone(150, 'sawtooth', 0.2, 0.08, 50); },
   bossWarn() { this.tone(100, 'sawtooth', 0.5, 0.04, 200); },
-  pickup() {
-    if (!this.allow('pickup', 0.08)) return;
-    this.tone(760, 'sine', 0.032, 0.010, 980);
-  },
+  pickup() { this.tone(600, 'sine', 0.04, 0.02, 900); },
   lastShotAt: 0,
   softShoot() {
     if (!this.ctx) return;
@@ -132,13 +110,6 @@ const Audio = {
     if (now - this.lastShotAt < 0.085) return;
     this.lastShotAt = now;
     this.tone(620, 'triangle', 0.028, 0.010, 360);
-  },
-  allow(id, gap) {
-    if (!this.ctx) return false;
-    const now = this.ctx.currentTime;
-    if (now - (this.last[id] || -99) < gap) return false;
-    this.last[id] = now;
-    return true;
   },
 };
 
@@ -785,7 +756,7 @@ class XPOrb {
     }
     if (d < Game.player.radius + this.radius) {
       this.dead = true; Game.gainXP(1); Audio.pickup();
-      if (Math.random() < 0.45) spawnParticles(this.x, this.y, 1, COLORS.xp, 80, 2, 0.24);
+      spawnParticles(this.x, this.y, 3, COLORS.xp, 100, 2, 0.3);
     }
   }
   render() {
@@ -978,11 +949,11 @@ class Boss {
     this.radius = 50 + this.tier * 4;
     const baseHP = 100;
     const modHp = this.mods.reduce((mult, mod) => mult * mod.hp, 1);
-    const scale = (1 + this.tier * 0.58) * (1 + Game.time / 120) * (1 + Game.powerLevel * 0.14) * (1 + (Game.threat - 1) * 0.55) * modHp;
+    const scale = (1 + this.tier * 0.9) * (1 + Game.time / 80) * (1 + Game.powerLevel * 0.22) * Game.threat * modHp;
     this.health = Math.floor(baseHP * scale);
     this.maxHealth = this.health;
-    const armorRate = clamp(0.052 - this.tier * 0.001 - Game.bossArmorBonus, 0.026, 0.052);
-    this.damageCap = this.tier <= 0 ? Infinity : this.maxHealth * armorRate * (this.hasMod('armored') ? 0.72 : 1);
+    const armorRate = clamp(0.035 - this.tier * 0.0015 - Game.bossArmorBonus, 0.012, 0.035);
+    this.damageCap = this.tier <= 0 ? Infinity : this.maxHealth * armorRate * (this.hasMod('armored') ? 0.55 : 1);
     this.dead = false; this.hitFlash = 0;
     this.phase = 1; this.phaseFlash = 0;
     this.attackTimer = 0; this.attackPattern = 0;
@@ -1034,10 +1005,8 @@ class Boss {
     if (this.hasMod('summoning')) {
       this.summonTimer -= dt * 0.45;
       if (this.summonTimer <= 0) {
-        this.summonTimer = Math.max(5, 8 - this.phase * 0.5);
-        if (Game.enemies.length < Game.getEnemyCap() * 0.65) {
-          Game.enemies.push(new Enemy(this.x + rand(-70, 70), this.y + rand(-30, 70), Game.director.chooseEnemyType(Game.biome.enemies)));
-        }
+        this.summonTimer = Math.max(2.5, 5 - this.phase * 0.5);
+        Game.enemies.push(new Enemy(this.x + rand(-70, 70), this.y + rand(-30, 70), Game.director.chooseEnemyType(Game.biome.enemies)));
       }
     }
 
@@ -1111,7 +1080,6 @@ class Boss {
       this.summonTimer = summonRate;
       const count = 1 + this.phase;
       for (let i = 0; i < count; i++) {
-        if (Game.enemies.length >= Game.getEnemyCap() * 0.7) break;
         const a = rand(0, TAU);
         Game.enemies.push(new Enemy(this.x + Math.cos(a) * 40, this.y + Math.sin(a) * 40, 'splitter'));
       }
@@ -2131,9 +2099,9 @@ const Game = {
       const dmgPerHit = p.bulletDamage * evoMult * (Game.pactDamageMult || 1) * (p.buffs.berserk ? 3 : 1);
       const shotsPerSec = (1 / p.fireRate) * p.multishot;
       const expectedDPS = dmgPerHit * shotsPerSec;
-      const killTime = clamp(0.34 + this.depth * 0.012 + this.corruptions.length * 0.018, 0.34, 1.25); // baseline enemy dies in ~this many seconds
+      const killTime = clamp(0.42 + this.depth * 0.018 + this.corruptions.length * 0.025, 0.42, 1.65); // baseline enemy dies in ~this many seconds
       const baseHp = 2;                                  // a drone's base HP
-      const mult = clamp((expectedDPS * killTime) / baseHp, 1, 38);
+      const mult = clamp((expectedDPS * killTime) / baseHp, 1, 55);
       this.enemyHpMult = mult * this.surgeHpMult;
     }
   },
@@ -2307,9 +2275,8 @@ const Game = {
     }
   },
   render() {
-    ctx.fillStyle = this.getSkyColor();
+    ctx.fillStyle = this.biome.bg;
     ctx.fillRect(0, 0, W, H);
-    this.renderBiomeMotif();
     this.renderGrid();
 
     ctx.save();
@@ -2374,68 +2341,6 @@ const Game = {
     for (let x = -offset; x < W; x += size) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
     for (let y = -offset; y < H; y += size) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
     ctx.stroke();
-  },
-  getSkyColor() {
-    if (this.biomeTween >= 1) return this.biome.bg;
-    const prev = BIOMES[this.biomePrevIndex] || this.biome;
-    return mixHex(prev.bg, this.biome.bg, this.biomeTween);
-  },
-  renderBiomeMotif() {
-    const biome = this.biome;
-    const t = this.time;
-    const ox = this.cam.x * 0.03;
-    const oy = this.cam.y * 0.03;
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.strokeStyle = biome.ambient;
-    ctx.fillStyle = biome.ambient;
-    ctx.lineWidth = 1;
-    if (biome.motif === 'stars') {
-      for (let i = 0; i < 34; i++) {
-        const x = (i * 173 + ox) % (W + 80) - 40;
-        const y = (i * 97 + oy) % (H + 80) - 40;
-        const r = 1 + ((i * 7) % 3);
-        ctx.globalAlpha = 0.08 + Math.sin(t + i) * 0.04;
-        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-      }
-    } else if (biome.motif === 'crystals') {
-      for (let i = 0; i < 10; i++) {
-        const x = (i * 211 - ox * 2) % (W + 140) - 70;
-        const y = (i * 137 + oy) % (H + 120) - 60;
-        const h = 34 + (i % 4) * 16;
-        ctx.globalAlpha = 0.14;
-        ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + 16, y); ctx.lineTo(x, y + h * 0.35); ctx.lineTo(x - 16, y); ctx.closePath(); ctx.stroke();
-      }
-    } else if (biome.motif === 'arcs') {
-      for (let i = 0; i < 8; i++) {
-        const x = (i * 240 + ox * 3) % (W + 180) - 90;
-        const y = (i * 91 + oy) % (H + 160) - 80;
-        ctx.globalAlpha = 0.1;
-        ctx.beginPath(); ctx.arc(x, y, 34 + Math.sin(t * 1.5 + i) * 10, 0.2, 2.8); ctx.stroke();
-      }
-    } else if (biome.motif === 'snow') {
-      for (let i = 0; i < 28; i++) {
-        const x = (i * 151 + ox) % (W + 70) - 35;
-        const y = (i * 83 + oy + t * (10 + i % 5)) % (H + 70) - 35;
-        ctx.globalAlpha = 0.10;
-        ctx.fillRect(x, y, 2, 10);
-      }
-    } else if (biome.motif === 'embers') {
-      for (let i = 0; i < 22; i++) {
-        const x = (i * 181 - ox) % (W + 90) - 45;
-        const y = (i * 127 + oy - t * (18 + i % 7)) % (H + 90) - 45;
-        ctx.globalAlpha = 0.10 + (i % 3) * 0.025;
-        ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, TAU); ctx.fill();
-      }
-    } else if (biome.motif === 'rings') {
-      ctx.translate(W / 2 - (this.cam.x % 60) * 0.2, H / 2 - (this.cam.y % 60) * 0.2);
-      for (let i = 0; i < 5; i++) {
-        ctx.globalAlpha = 0.08;
-        ctx.beginPath(); ctx.arc(0, 0, 90 + i * 70 + Math.sin(t + i) * 12, 0, TAU); ctx.stroke();
-      }
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
   },
 };
 
