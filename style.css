@@ -747,6 +747,108 @@ html, body {
   gap: 8px;
 }
 
+.inventory-grid, .passive-grid, .merchant-grid {
+  width: min(980px, calc(100vw - 32px));
+  max-height: 56vh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+  padding: 2px 4px 8px;
+}
+
+.gear-card, .passive-node {
+  min-height: 136px;
+  padding: 12px;
+  background: rgba(6, 6, 12, 0.72);
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+}
+
+.merchant-card {
+  cursor: pointer;
+}
+
+.gear-rarity, .gear-name, .gear-stats, .passive-node span, .passive-node small, .passive-node b {
+  display: block;
+}
+
+.gear-rarity {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.gear-name, .passive-node span {
+  margin-top: 6px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.gear-stats, .passive-node small {
+  margin-top: 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.gear-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.mini-btn {
+  min-width: 70px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 5px;
+  color: var(--text);
+  cursor: pointer;
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+}
+
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.passive-node {
+  cursor: pointer;
+}
+
+.passive-node.owned {
+  border-color: var(--green);
+  box-shadow: 0 0 18px rgba(0,255,136,0.16);
+}
+
+.passive-node.locked {
+  opacity: 0.45;
+}
+
+.passive-node b {
+  margin-top: 10px;
+  color: var(--yellow);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+.empty-note {
+  padding: 20px;
+  color: var(--text-dim);
+  text-align: center;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px;
+}
+
 @media (max-width: 640px) {
   .controls-hint { display: none; }
   .tip { display: none; }
@@ -768,4 +870,5 @@ html, body {
   .corruption-card { min-height: 150px; }
   .archive-summary div, .archive-stats span { min-width: 120px; font-size: 12px; }
   .chip-grid { grid-template-columns: 1fr; max-height: 42vh; }
+  .inventory-grid, .passive-grid, .merchant-grid { grid-template-columns: 1fr; max-height: 48vh; }
 }

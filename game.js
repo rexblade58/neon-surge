@@ -34,6 +34,57 @@ const BIOMES = [
   { id:'singularity', name:'THE SINGULARITY', bg:'#080612', grid:'rgba(180,100,255,0.05)', gridSize:58, ambient:'#b464ff', motif:'rings', ambientRate:0.5, enemies:['leech','singular','splitter','tank'], hazard:'gravity' },
 ];
 
+const ELEMENTS = ['physical', 'fire', 'cold', 'lightning', 'chaos', 'poison'];
+const ELEMENT_COLORS = {
+  physical:'#d8d8d8', fire:'#ff6b1a', cold:'#b4e6ff', lightning:'#ffe066', chaos:'#b464ff', poison:'#00ff88',
+};
+const ITEM_RARITIES = [
+  { id:'common', name:'COMMON', color:'#b8b8c8', mult:1.0, stats:1, chance:0.48 },
+  { id:'uncommon', name:'UNCOMMON', color:'#00ff88', mult:1.18, stats:2, chance:0.25 },
+  { id:'magic', name:'MAGIC', color:'#00f0ff', mult:1.36, stats:2, chance:0.14 },
+  { id:'rare', name:'RARE', color:'#ffd23f', mult:1.62, stats:3, chance:0.075 },
+  { id:'epic', name:'EPIC', color:'#b794f6', mult:1.95, stats:4, chance:0.035 },
+  { id:'legendary', name:'LEGENDARY', color:'#ff6b1a', mult:2.35, stats:5, chance:0.015 },
+  { id:'unique', name:'UNIQUE', color:'#ff2d75', mult:2.8, stats:6, chance:0.005 },
+];
+const GEAR_SLOTS = ['weapon', 'armor', 'boots', 'core'];
+const SLOT_NAMES = { weapon:'Weapon', armor:'Armor', boots:'Boots', core:'Core' };
+const ACTIVE_SKILLS = {
+  blink:{ id:'blink', name:'BLINK', key:'1', cooldown:6, desc:'Dash with brief immunity.', use(){ const p=Game.player; p.x += Math.cos(p.angle)*150; p.y += Math.sin(p.angle)*150; p.invuln = Math.max(p.invuln, 0.75); spawnParticles(p.x,p.y,22,COLORS.player,240,4,0.45); } },
+  nova:{ id:'nova', name:'NOVA', key:'2', cooldown:12, desc:'Explode nearby enemies.', use(){ const p=Game.player; for (const e of Game.enemies) if (!e.dead && dist(p.x,p.y,e.x,e.y)<150) e.takeDamage(p.bulletDamage*8, null, p.weaponElement); if (Game.boss&&Game.boss.entered&&dist(p.x,p.y,Game.boss.x,Game.boss.y)<180) Game.boss.takeDamage(p.bulletDamage*4); spawnParticles(p.x,p.y,50,p.elementColor(),360,5,0.65); } },
+  aegis:{ id:'aegis', name:'AEGIS', key:'3', cooldown:18, desc:'Limited immunity shield.', use(){ const p=Game.player; p.buffs.shield = Math.max(p.buffs.shield || 0, 3.5); p.energyShield = Math.min(p.maxEnergyShield, p.energyShield + 20); spawnParticles(p.x,p.y,36,'#00f0ff',260,5,0.65); } },
+  focus:{ id:'focus', name:'FOCUS', key:'4', cooldown:22, desc:'Short burst of damage and regen.', use(){ const p=Game.player; p.buffs.focus = 7; p.buffs.frenzy = Math.max(p.buffs.frenzy || 0, 4); spawnFloatText(p.x,p.y-36,'FOCUS', '#ffd23f', 22); } },
+};
+const PASSIVE_NODES = [
+  { id:'vital-root', name:'Vital Root', cost:1, desc:'+25 max HP', apply:p=>{ p.maxHealth+=25; p.health+=25; } },
+  { id:'iron-skin', name:'Iron Skin', cost:1, req:'vital-root', desc:'+8 armor', apply:p=>{ p.armor+=8; } },
+  { id:'juggernaut-plating', name:'Juggernaut Plating', cost:2, req:'iron-skin', desc:'+18 armor, +15 HP', apply:p=>{ p.armor+=18; p.maxHealth+=15; p.health+=15; } },
+  { id:'reactive-guard', name:'Reactive Guard', cost:2, req:'juggernaut-plating', desc:'Armor and shield hybrid', apply:p=>{ p.armor+=12; p.maxEnergyShield+=18; p.energyShield+=18; } },
+  { id:'ghost-step', name:'Ghost Step', cost:1, desc:'+7% evasion', apply:p=>{ p.evasion+=0.07; } },
+  { id:'ward-core', name:'Ward Core', cost:1, req:'ghost-step', desc:'+30 energy shield', apply:p=>{ p.maxEnergyShield+=30; p.energyShield+=30; } },
+  { id:'phase-dancer', name:'Phase Dancer', cost:2, req:'ghost-step', desc:'+9% evasion, faster shots', apply:p=>{ p.evasion+=0.09; p.fireRate*=0.93; } },
+  { id:'overclocked-ward', name:'Overclocked Ward', cost:2, req:'ward-core', desc:'+45 ES, faster regen', apply:p=>{ p.maxEnergyShield+=45; p.energyShield+=45; } },
+  { id:'pyromancy', name:'Pyromancy', cost:1, desc:'Fire bullets, +20% damage', apply:p=>{ p.weaponElement='fire'; p.elementDamage.fire+=0.2; } },
+  { id:'storm-call', name:'Storm Call', cost:1, desc:'Lightning bullets, +1 pierce', apply:p=>{ p.weaponElement='lightning'; p.pierce+=1; } },
+  { id:'venom-art', name:'Venom Art', cost:1, desc:'Poison bullets, +regen', apply:p=>{ p.weaponElement='poison'; p.regen+=0.7; } },
+  { id:'cryoblast', name:'Cryoblast', cost:1, desc:'Cold bullets, +bullet speed', apply:p=>{ p.weaponElement='cold'; p.elementDamage.cold+=0.16; p.bulletSpeed+=70; } },
+  { id:'chaos-brand', name:'Chaos Brand', cost:1, desc:'Chaos bullets, +crit bursts', apply:p=>{ p.weaponElement='chaos'; p.elementDamage.chaos+=0.18; p.bulletDamage+=2; } },
+  { id:'ember-engine', name:'Ember Engine', cost:2, req:'pyromancy', desc:'Fire damage and burn armor', apply:p=>{ p.elementDamage.fire+=0.26; p.bulletDamage+=2; } },
+  { id:'storm-lattice', name:'Storm Lattice', cost:2, req:'storm-call', desc:'Lightning damage and pierce', apply:p=>{ p.elementDamage.lightning+=0.24; p.pierce+=1; } },
+  { id:'toxin-loop', name:'Toxin Loop', cost:2, req:'venom-art', desc:'Poison damage and regen', apply:p=>{ p.elementDamage.poison+=0.24; p.regen+=0.8; } },
+  { id:'frost-prism', name:'Frost Prism', cost:2, req:'cryoblast', desc:'Cold damage and ward', apply:p=>{ p.elementDamage.cold+=0.24; p.maxEnergyShield+=20; p.energyShield+=20; } },
+  { id:'rift-script', name:'Rift Script', cost:2, req:'chaos-brand', desc:'Chaos damage and HP', apply:p=>{ p.elementDamage.chaos+=0.26; p.maxHealth+=18; p.health+=18; } },
+  { id:'resist-fire', name:'Ash Ward', cost:1, req:'iron-skin', desc:'+18% fire resist', apply:p=>{ p.resists.fire+=0.18; } },
+  { id:'resist-cold', name:'Frost Ward', cost:1, req:'ward-core', desc:'+18% cold resist', apply:p=>{ p.resists.cold+=0.18; } },
+  { id:'resist-lightning', name:'Volt Ward', cost:1, req:'phase-dancer', desc:'+18% lightning resist', apply:p=>{ p.resists.lightning+=0.18; } },
+  { id:'resist-chaos', name:'Void Ward', cost:2, req:'rift-script', desc:'+20% chaos resist', apply:p=>{ p.resists.chaos+=0.2; } },
+  { id:'resist-poison', name:'Venom Ward', cost:1, req:'toxin-loop', desc:'+18% poison resist', apply:p=>{ p.resists.poison+=0.18; } },
+  { id:'void-nova', name:'Void Nova', cost:2, req:'pyromancy', desc:'Unlock Nova skill', apply:p=>{ Game.unlockSkill('nova'); } },
+  { id:'aegis-tech', name:'Aegis Tech', cost:2, req:'ward-core', desc:'Unlock Aegis skill', apply:p=>{ Game.unlockSkill('aegis'); } },
+  { id:'duelist-focus', name:'Duelist Focus', cost:2, req:'storm-call', desc:'Unlock Focus skill', apply:p=>{ Game.unlockSkill('focus'); } },
+  { id:'ascendant-loop', name:'Ascendant Loop', cost:3, req:'duelist-focus', desc:'All skills recover faster', apply:p=>{ p.skillHaste = (p.skillHaste || 0) + 0.15; p.bulletDamage+=3; } },
+];
+
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 let W = 0, H = 0, dpr = 1;
@@ -51,6 +102,67 @@ function rgbToHex(c) {
 function mixHex(a, b, t) {
   const ca = hexToRgb(a), cb = hexToRgb(b);
   return rgbToHex({ r:lerp(ca.r, cb.r, t), g:lerp(ca.g, cb.g, t), b:lerp(ca.b, cb.b, t) });
+}
+
+function rollRarity(bonus) {
+  const shift = bonus || 0;
+  let roll = Math.random();
+  for (let i = ITEM_RARITIES.length - 1; i >= 0; i--) {
+    const r = ITEM_RARITIES[i];
+    if (roll < r.chance + shift * (i + 1) * 0.002) return r;
+    roll -= r.chance * 0.18;
+  }
+  return ITEM_RARITIES[0];
+}
+
+function randomGear(level, bonus) {
+  const rarity = rollRarity(bonus);
+  const slot = GEAR_SLOTS[randInt(0, GEAR_SLOTS.length - 1)];
+  const element = ELEMENTS[randInt(0, ELEMENTS.length - 1)];
+  const item = {
+    id:'gear-' + Math.floor(Math.random() * 1e9),
+    slot, rarity:rarity.id, rarityName:rarity.name, color:rarity.color,
+    element,
+    name: rarity.id === 'unique' ? uniqueName(slot, element) : rarity.name + ' ' + element.toUpperCase() + ' ' + SLOT_NAMES[slot],
+    stats:{},
+    value: Math.floor((8 + level * 3) * rarity.mult),
+  };
+  const statPool = [
+    ['damage', Math.max(1, Math.floor((1 + level * 0.18) * rarity.mult))],
+    ['fireRate', +(0.02 * rarity.mult).toFixed(3)],
+    ['maxHealth', Math.floor((10 + level * 1.4) * rarity.mult)],
+    ['armor', Math.floor((3 + level * 0.5) * rarity.mult)],
+    ['evasion', +(0.015 * rarity.mult).toFixed(3)],
+    ['energyShield', Math.floor((8 + level) * rarity.mult)],
+    ['resist_' + element, +(0.05 * rarity.mult).toFixed(3)],
+  ];
+  if (slot === 'weapon') statPool.push(['elementDamage_' + element, +(0.08 * rarity.mult).toFixed(3)]);
+  if (rarity.id === 'unique') {
+    item.uniqueSkill = ['blink','nova','aegis','focus'][randInt(0,3)];
+    item.stats['elementDamage_' + element] = 0.18;
+  }
+  for (let i = 0; i < rarity.stats; i++) {
+    const [k, v] = statPool[randInt(0, statPool.length - 1)];
+    item.stats[k] = (item.stats[k] || 0) + v;
+  }
+  return item;
+}
+
+function uniqueName(slot, element) {
+  const names = {
+    weapon:'SINGULAR EDGE', armor:'AURORA CARAPACE', boots:'STARFALL GREAVES', core:'HEART OF THE RIFT',
+  };
+  return names[slot] + ' OF ' + element.toUpperCase();
+}
+
+function formatGearStats(item) {
+  const parts = [];
+  for (const [k, v] of Object.entries(item.stats)) {
+    const label = k.replace('elementDamage_', '+').replace('resist_', 'res ').replace('maxHealth', 'HP').replace('energyShield', 'ES').replace('fireRate', 'fire');
+    parts.push(label + ' ' + (typeof v === 'number' && Math.abs(v) < 1 ? Math.round(v * 100) + '%' : '+' + v));
+  }
+  if (item.uniqueSkill) parts.push('skill ' + ACTIVE_SKILLS[item.uniqueSkill].name);
+  return parts.join(' / ');
 }
 
 function resize() {
@@ -151,8 +263,24 @@ const Input = {
       this.keys[e.key.toLowerCase()] = true;
       if (e.key === ' ' || e.key === 'Escape') {
         e.preventDefault();
-        if (Game.state === 'playing') Game.pause();
+        if (Game.state === 'inventory' || Game.state === 'passives') {
+          Game.state = 'playing';
+          UI.show('hud');
+        } else if (Game.state === 'merchant') {
+          Game.activeMerchant = null;
+          Game.merchantCooldown = 1.2;
+          Game.state = 'playing';
+          UI.show('hud');
+        } else if (Game.state === 'playing') Game.pause();
         else if (Game.state === 'paused') Game.resume();
+      }
+      if (Game.player) {
+        if (e.key >= '1' && e.key <= '4') {
+          const skill = Game.player.activeSkills.find(id => ACTIVE_SKILLS[id].key === e.key);
+          if (skill) Game.activateSkill(skill);
+        }
+        if (e.key.toLowerCase() === 'i') Game.toggleInventory();
+        if (e.key.toLowerCase() === 'p') Game.togglePassives();
       }
     });
     window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
@@ -305,6 +433,13 @@ class Player {
     this.buffs = {};
     this.iceSlip = 0; this.iceVx = 0; this.iceVy = 0;
     this.slowTimer = 0; this.snareResist = 0;
+    this.armor = 0; this.evasion = 0; this.energyShield = 0; this.maxEnergyShield = 0; this.energyShieldDelay = 0;
+    this.resists = { fire:0, cold:0, lightning:0, chaos:0, poison:0 };
+    this.elementDamage = { fire:0, cold:0, lightning:0, chaos:0, poison:0, physical:0 };
+    this.weaponElement = 'physical';
+    this.activeSkills = ['blink'];
+    this.skillCooldowns = {};
+    this.skillHaste = 0;
   }
   update(dt) {
     const move = Input.getMoveVector();
@@ -348,6 +483,9 @@ class Player {
       }
     }
     if (this.invuln > 0) this.invuln -= dt;
+    if (this.energyShieldDelay > 0) this.energyShieldDelay -= dt;
+    else if (this.energyShield < this.maxEnergyShield) this.energyShield = Math.min(this.maxEnergyShield, this.energyShield + (8 + this.maxEnergyShield * 0.04) * dt);
+    for (const id of Object.keys(this.skillCooldowns)) this.skillCooldowns[id] = Math.max(0, this.skillCooldowns[id] - dt);
     if (this.buffs.shield) this.buffs.shield -= dt, this.invuln = Math.max(this.invuln, 0.1);
     for (const k of Object.keys(this.buffs)) if (this.buffs[k] <= 0) delete this.buffs[k];
 
@@ -367,7 +505,8 @@ class Player {
     this.shotCount++;
     const spread = this.multishot > 1 ? 0.15 : 0;
     const start = this.angle - spread * (this.multishot - 1) / 2;
-    const dmg = this.bulletDamage * (Game.pactDamageMult || 1) * (this.buffs.berserk ? 3 : 1);
+    const elementBoost = 1 + (this.elementDamage[this.weaponElement] || 0);
+    const dmg = this.bulletDamage * elementBoost * (Game.pactDamageMult || 1) * (this.buffs.berserk ? 3 : 1) * (this.buffs.focus ? 1.35 : 1);
     const pierce = this.pierce;
     const speed = this.bulletSpeed;
     const rail = this.railgun;
@@ -377,7 +516,7 @@ class Player {
       sx != null ? sx : this.x + Math.cos(a) * this.radius,
       sy != null ? sy : this.y + Math.sin(a) * this.radius,
       Math.cos(a) * speed, Math.sin(a) * speed,
-      dmg, pierce, rail, aoe, rich
+      dmg, pierce, rail, aoe, rich, this.weaponElement
     ));
     for (let i = 0; i < this.multishot; i++) fireBullet(start + spread * i);
     if (this.scatterBurst && this.shotCount % 5 === 0) {
@@ -389,9 +528,21 @@ class Player {
   }
   takeDamage(amount) {
     if (this.invuln > 0 || this.buffs.shield) return;
+    if (Math.random() < clamp(this.evasion, 0, 0.55)) {
+      spawnFloatText(this.x, this.y - 20, 'EVADE', '#b4e6ff', 16);
+      this.invuln = 0.18;
+      return;
+    }
     const incomingMult = Game.incomingDamageMult || 1;
+    const armored = Math.max(1, amount - this.armor * 0.28);
     const maxChunk = Math.max(8, this.maxHealth * (Game.maxHitChunk || 0.24));
-    const finalDamage = Math.min(amount * incomingMult, maxChunk);
+    let finalDamage = Math.min(armored * incomingMult, maxChunk);
+    if (this.energyShield > 0) {
+      const absorbed = Math.min(this.energyShield, finalDamage);
+      this.energyShield -= absorbed;
+      finalDamage -= absorbed;
+    }
+    this.energyShieldDelay = 2.4;
     this.health -= finalDamage;
     this.invuln = finalDamage >= this.maxHealth * 0.18 ? 1.0 : 0.8;
     Game.combo = 0;
@@ -402,6 +553,7 @@ class Player {
     spawnParticles(this.x, this.y, 15, COLORS.player, 300, 4, 0.4);
     if (this.health <= 0) { this.health = 0; Game.gameOver(); }
   }
+  elementColor() { return ELEMENT_COLORS[this.weaponElement] || COLORS.player; }
   render() {
     for (let i = 0; i < this.trail.length; i++) {
       const t = this.trail[i];
@@ -435,10 +587,11 @@ class Player {
 }
 
 class Bullet {
-  constructor(x, y, vx, vy, damage, pierce, rail, aoe, rich) {
+  constructor(x, y, vx, vy, damage, pierce, rail, aoe, rich, element) {
     this.x = x; this.y = y; this.vx = vx; this.vy = vy;
     this.radius = rail ? 5 : 4; this.damage = damage; this.pierce = pierce;
     this.rail = !!rail; this.aoe = !!aoe; this.rich = !!rich;
+    this.element = element || 'physical';
     this.hitSet = new Set(); this.dead = false; this.trail = [];
     this.life = 2.5;
   }
@@ -462,7 +615,7 @@ class Bullet {
     for (const e of Game.enemies) {
       if (e.dead) continue;
       if (dist(this.x, this.y, e.x, e.y) < Game.player.aoeRadius + e.radius) {
-        e.takeDamage(this.damage); spawnParticles(e.x, e.y, 4, e.color, 160, 2, 0.25);
+        e.takeDamage(this.damage, null, this.element); spawnParticles(e.x, e.y, 4, e.color, 160, 2, 0.25);
       }
     }
     if (Game.boss && Game.boss.entered && !this.hitSet.has(Game.boss)) {
@@ -483,7 +636,7 @@ class Bullet {
     return true;
   }
   render() {
-    const col = this.rail ? '#b794f6' : COLORS.bullet;
+    const col = this.rail ? '#b794f6' : (ELEMENT_COLORS[this.element] || COLORS.bullet);
     for (let i = 0; i < this.trail.length; i++) {
       const t = this.trail[i];
       ctx.globalAlpha = (i / this.trail.length) * (this.rail ? 0.6 : 0.35);
@@ -536,6 +689,10 @@ class Enemy {
     this.health = cfg.hp; this.maxHealth = cfg.hp;
     this.xp = cfg.xp; this.score = cfg.sc;
     this.color = cfg.c; this.shape = cfg.shape;
+    this.resistElement = null;
+    if (Game && Game.time > 35 && Math.random() < clamp(0.08 + Game.depth * 0.006, 0.08, 0.32)) {
+      this.resistElement = ELEMENTS[randInt(1, ELEMENTS.length - 1)];
+    }
     if (type === 'shooter') { this.fireTimer = rand(1, 2); this.keepDist = 250; }
     if (type === 'phalanx') { this.shieldAngle = 0; }       // frontal arc facing the player
     if (type === 'snare')   { this.webTimer = 0; }          // emits slowing web pulses
@@ -634,7 +791,11 @@ class Enemy {
       }
     }
   }
-  takeDamage(amount, fromAngle) {
+  takeDamage(amount, fromAngle, element) {
+    if (this.resistElement && element === this.resistElement) {
+      amount *= 0.38;
+      if (Math.random() < 0.35) spawnFloatText(this.x, this.y - this.radius, 'RESIST', ELEMENT_COLORS[this.resistElement], 13);
+    }
     if (this.elite && this.elite.affix === 'armored') amount *= 0.65;
     if (Game.enemyArmor) amount *= clamp(1 - Game.enemyArmor, 0.42, 1);
     if (this.elite && this.elite.affix === 'reflector' && fromAngle != null && Math.random() < 0.22) {
@@ -680,6 +841,8 @@ class Enemy {
     }
     if (this.elite) spawnFloatText(this.x, this.y, 'ELITE +' + this.score, this.color, 18);
     else spawnFloatText(this.x, this.y, '+' + this.score, this.color, 16);
+    const gearChance = (this.elite ? 0.18 : 0.035) + Game.depth * 0.0015 + (this.marked ? 0.12 : 0);
+    if (Math.random() < gearChance) Game.loot.push(new GearDrop(this.x + rand(-12, 12), this.y + rand(-12, 12), randomGear(Game.level, this.elite ? 3 : 0)));
     if (Game.rival && !Game.rival.down && this.elite && this.elite.affix === 'vampire') {
       Game.rival.health = Math.min(Game.rival.maxHealth, Game.rival.health + this.maxHealth * 0.08);
     }
@@ -739,6 +902,11 @@ class Enemy {
       ctx.fillRect(this.x - w / 2, this.y - this.radius - 8, w, 3);
       ctx.fillStyle = this.color;
       ctx.fillRect(this.x - w / 2, this.y - this.radius - 8, w * (this.health / this.maxHealth), 3);
+    }
+    if (this.resistElement) {
+      ctx.globalAlpha = 0.8; ctx.fillStyle = ELEMENT_COLORS[this.resistElement] || '#fff';
+      ctx.beginPath(); ctx.arc(this.x + this.radius * 0.55, this.y - this.radius * 0.55, 4, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
     }
   }
 }
@@ -887,6 +1055,66 @@ class RivalCache {
     ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Orbitron'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('R', 0, 1);
     ctx.restore(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
+}
+
+class GearDrop {
+  constructor(x, y, item) {
+    this.x = x; this.y = y; this.item = item;
+    this.radius = item.rarity === 'unique' ? 16 : 12;
+    this.dead = false; this.pulse = 0; this.life = 28;
+  }
+  update(dt) {
+    this.pulse += dt * 5; this.life -= dt;
+    if (this.life <= 0) this.dead = true;
+    if (dist(this.x, this.y, Game.player.x, Game.player.y) < this.radius + Game.player.radius) this.collect();
+  }
+  collect() {
+    if (this.dead) return;
+    if (Game.inventory.length >= Game.inventoryLimit) {
+      Game.transmit('GEAR', 'Inventory full. Sell or equip items.', '#ffd23f');
+      return;
+    }
+    this.dead = true;
+    Game.inventory.push(this.item);
+    Game.transmit('GEAR', this.item.name + ' picked up.', this.item.color);
+    spawnFloatText(this.x, this.y - 20, this.item.rarityName, this.item.color, 18);
+    UI.updateStatus();
+  }
+  render() {
+    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(Game.time * 1.8);
+    const r = this.radius + Math.sin(this.pulse) * 2;
+    ctx.shadowBlur = 18; ctx.shadowColor = this.item.color;
+    ctx.strokeStyle = this.item.color; ctx.fillStyle = this.item.color; ctx.lineWidth = 2;
+    ctx.globalAlpha = clamp(this.life / 2, 0.35, 1);
+    ctx.beginPath(); ctx.rect(-r, -r, r * 2, r * 2); ctx.stroke();
+    ctx.globalAlpha = 0.22; ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Orbitron'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(this.item.rarityName[0], 0, 1);
+    ctx.restore(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
+}
+
+class Merchant {
+  constructor(x, y) {
+    this.x = x; this.y = y; this.radius = 24; this.dead = false; this.pulse = 0;
+    this.stock = [randomGear(Game.level + 1, 2), randomGear(Game.level + 2, 4), randomGear(Game.level + 3, 6)];
+  }
+  update(dt) {
+    this.pulse += dt * 3;
+    if (dist(this.x, this.y, Game.player.x, Game.player.y) < this.radius + Game.player.radius + 12) {
+      Game.openMerchant(this);
+    }
+  }
+  render() {
+    ctx.save(); ctx.translate(this.x, this.y);
+    const r = this.radius + Math.sin(this.pulse) * 3;
+    ctx.shadowBlur = 22; ctx.shadowColor = '#ffd23f';
+    ctx.strokeStyle = '#ffd23f'; ctx.fillStyle = 'rgba(255,210,63,0.16)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Orbitron'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('$', 0, 1);
+    ctx.restore(); ctx.shadowBlur = 0;
   }
 }
 
@@ -1827,7 +2055,7 @@ class ObjectiveManager {
 const Game = {
   state: 'menu', player: null,
   bullets: [], enemies: [], enemyBullets: [], rivalBullets: [], orbs: [], loot: [], phantomTrails: [],
-  hazards: [], shrines: [], goblin: null,
+  hazards: [], shrines: [], merchants: [], goblin: null,
   rival: null, rivalSpawnTimer: 16, rivalDefeats: 0, rivalNemesisRank: 0,
   boss: null, bossActive: false, bossKillTime: -10, showBossBar: false, bossTier: 0, nextBossType: 0, bossCountdown: 0,
   score: 0, highScore: 0, combo: 0, comboTimer: 0,
@@ -1847,6 +2075,7 @@ const Game = {
   runShards: 0, shardBonus: 1, objectiveTimeBonus: 1, rivalDamageTakenMult: 1,
   corruptionSpawnMult: 1, enemyArmor: 0, eliteBonus: 0, bossArmorBonus: 0, rivalAggro: 0, collapseTier: 0, unstableXp: false, mirrorPulse: false,
   transmissionTimer: 0,
+  inventory: [], equipment: {}, inventoryLimit: 20, passivePoints: 0, passiveNodes: null, activeMerchant: null, merchantTimer: 38, merchantCooldown: 0,
   pendingChoices: [],
   cam: { x: 0, y: 0 },
   biome: BIOMES[0], biomeIndex: 0, biomePrevIndex: 0, biomeTween: 1, hazardTimer: 3, shrineTimer: 12, ambientTimer: 0,
@@ -1872,13 +2101,25 @@ const Game = {
     document.getElementById('menu-btn').onclick = () => this.toMenu();
     document.getElementById('resume-btn').onclick = () => this.resume();
     document.getElementById('quit-btn').onclick = () => this.toMenu();
+    const invBtn = document.getElementById('inventory-btn');
+    if (invBtn) invBtn.onclick = () => this.toggleInventory();
+    const passBtn = document.getElementById('passive-btn');
+    if (passBtn) passBtn.onclick = () => this.togglePassives();
+    const invClose = document.getElementById('inventory-close-btn');
+    if (invClose) invClose.onclick = () => { this.state = 'playing'; UI.show('hud'); };
+    const passClose = document.getElementById('passive-close-btn');
+    if (passClose) passClose.onclick = () => { this.state = 'playing'; UI.show('hud'); };
+    const merchantClose = document.getElementById('merchant-close-btn');
+    if (merchantClose) merchantClose.onclick = () => { this.merchantCooldown = 2; this.state = 'playing'; UI.show('hud'); };
+    const merchantSell = document.getElementById('merchant-sell-btn');
+    if (merchantSell) merchantSell.onclick = () => this.sellAllInventory();
   },
   start() {
     Audio.init();
     this.state = 'playing';
     this.player = new Player();
     this.bullets = []; this.enemies = []; this.enemyBullets = []; this.rivalBullets = []; this.orbs = []; this.loot = []; this.phantomTrails = [];
-    this.hazards = []; this.shrines = []; this.goblin = null;
+    this.hazards = []; this.shrines = []; this.merchants = []; this.goblin = null;
     this.rival = null; this.rivalSpawnTimer = 12; this.rivalDefeats = 0; this.rivalNemesisRank = 0;
     this.boss = null; this.bossActive = false; this.showBossBar = false; this.bossTier = 0; this.nextBossType = 0; this.bossCountdown = 0;
     this.score = 0; this.combo = 0; this.comboTimer = 0;
@@ -1897,6 +2138,7 @@ const Game = {
     this.runShards = 0; this.shardBonus = 1; this.objectiveTimeBonus = 1; this.rivalDamageTakenMult = 1;
     this.corruptionSpawnMult = 1; this.enemyArmor = 0; this.eliteBonus = 0; this.bossArmorBonus = 0; this.rivalAggro = 0; this.collapseTier = 0; this.unstableXp = false; this.mirrorPulse = false;
     this.transmissionTimer = 0;
+    this.inventory = []; this.equipment = {}; this.inventoryLimit = 20; this.passivePoints = 0; this.passiveNodes = new Set(); this.activeMerchant = null; this.merchantTimer = 38; this.merchantCooldown = 0;
     this.pendingChoices = [];
     const chip = LOADOUT_CHIPS.find(c => c.id === (Profile.data.selectedChip || 'none')) || LOADOUT_CHIPS[0];
     chip.apply(this.player);
@@ -2001,6 +2243,7 @@ const Game = {
     while (this.xp >= this.xpNeeded) {
       this.xp -= this.xpNeeded;
       this.level++; this.xpNeeded = 4 + this.level * 2;
+      this.passivePoints++;
       if (this.level % 5 === 0 && this.availablePacts.length > 0) this.pendingChoices.push('pact');
       else this.pendingChoices.push('upgrade');
     }
@@ -2035,6 +2278,117 @@ const Game = {
     Game.shake = Math.max(Game.shake, 12);
     UI.updatePactIcons();
     this.processChoices();
+  },
+  unlockSkill(id) {
+    if (!ACTIVE_SKILLS[id] || this.player.activeSkills.includes(id)) return;
+    this.player.activeSkills.push(id);
+    this.transmit('SKILL', ACTIVE_SKILLS[id].name + ' unlocked on key ' + ACTIVE_SKILLS[id].key + '.', '#00f0ff');
+  },
+  activateSkill(id) {
+    if (this.state !== 'playing' || !this.player || !this.player.activeSkills.includes(id)) return;
+    const skill = ACTIVE_SKILLS[id];
+    if (!skill || (this.player.skillCooldowns[id] || 0) > 0) return;
+    skill.use();
+    this.player.skillCooldowns[id] = skill.cooldown * (1 - clamp(this.player.skillHaste || 0, 0, 0.45));
+    UI.updateStatus();
+  },
+  toggleInventory() {
+    if (this.state === 'inventory') { this.state = 'playing'; UI.show('hud'); return; }
+    if (this.state !== 'playing' && this.state !== 'paused') return;
+    this.state = 'inventory';
+    UI.showInventory();
+  },
+  togglePassives() {
+    if (this.state === 'passives') { this.state = 'playing'; UI.show('hud'); return; }
+    if (this.state !== 'playing' && this.state !== 'paused') return;
+    this.state = 'passives';
+    UI.showPassives();
+  },
+  openMerchant(merchant) {
+    if (this.state !== 'playing' || this.merchantCooldown > 0) return;
+    this.activeMerchant = merchant;
+    this.state = 'merchant';
+    UI.showMerchant(merchant);
+  },
+  buyMerchantItem(idx) {
+    const m = this.activeMerchant; if (!m || !m.stock[idx]) return;
+    const item = m.stock[idx], cost = item.value * 2;
+    if (Profile.data.voidShards < cost || this.inventory.length >= this.inventoryLimit) return;
+    Profile.data.voidShards -= cost; Profile.save();
+    this.inventory.push(item); m.stock.splice(idx, 1);
+    UI.showMerchant(m); UI.updateStatus();
+  },
+  sellItem(id) {
+    const idx = this.inventory.findIndex(i => i.id === id);
+    if (idx < 0) return;
+    const item = this.inventory.splice(idx, 1)[0];
+    Profile.addShards(Math.max(1, Math.floor(item.value * 0.55)));
+    this.gainXP(Math.max(1, Math.floor(item.value / 8)));
+    UI.showInventory();
+  },
+  sellAllInventory() {
+    let total = 0;
+    while (this.inventory.length) {
+      const item = this.inventory.pop();
+      total += Math.max(1, Math.floor(item.value * 0.55));
+      this.gainXP(Math.max(1, Math.floor(item.value / 10)));
+    }
+    if (total) Profile.addShards(total);
+    if (this.state === 'merchant') UI.showMerchant(this.activeMerchant);
+    else UI.showInventory();
+  },
+  equipItem(id) {
+    const idx = this.inventory.findIndex(i => i.id === id);
+    if (idx < 0) return;
+    const item = this.inventory.splice(idx, 1)[0];
+    const old = this.equipment[item.slot];
+    if (old) {
+      this.applyGearStats(old, -1);
+      this.inventory.push(old);
+    }
+    this.equipment[item.slot] = item;
+    this.applyGearStats(item, 1);
+    this.transmit('GEAR', item.name + ' equipped.', item.color);
+    UI.showInventory();
+    UI.updateStatus();
+  },
+  unequipItem(slot) {
+    const item = this.equipment[slot];
+    if (!item || this.inventory.length >= this.inventoryLimit) return;
+    this.applyGearStats(item, -1);
+    delete this.equipment[slot];
+    this.inventory.push(item);
+    if (slot === 'weapon') this.player.weaponElement = 'physical';
+    this.transmit('GEAR', item.name + ' unequipped.', item.color);
+    UI.showInventory();
+    UI.updateStatus();
+  },
+  applyGearStats(item, dir) {
+    const p = this.player; if (!p) return;
+    for (const [k, v] of Object.entries(item.stats)) {
+      const n = v * dir;
+      if (k === 'damage') p.bulletDamage += n;
+      else if (k === 'fireRate') p.fireRate *= dir > 0 ? Math.max(0.65, 1 - v) : 1 / Math.max(0.65, 1 - v);
+      else if (k === 'maxHealth') { p.maxHealth += n; p.health = clamp(p.health + n, 1, p.maxHealth); }
+      else if (k === 'armor') p.armor += n;
+      else if (k === 'evasion') p.evasion += n;
+      else if (k === 'energyShield') { p.maxEnergyShield += n; p.energyShield = clamp(p.energyShield + n, 0, p.maxEnergyShield); }
+      else if (k.startsWith('resist_')) p.resists[k.replace('resist_', '')] = (p.resists[k.replace('resist_', '')] || 0) + n;
+      else if (k.startsWith('elementDamage_')) p.elementDamage[k.replace('elementDamage_', '')] = (p.elementDamage[k.replace('elementDamage_', '')] || 0) + n;
+    }
+    if (item.slot === 'weapon' && dir > 0) p.weaponElement = item.element;
+    if (item.uniqueSkill && dir > 0) this.unlockSkill(item.uniqueSkill);
+  },
+  buyPassive(id) {
+    const node = PASSIVE_NODES.find(n => n.id === id);
+    if (!node || this.passiveNodes.has(id) || this.passivePoints < node.cost) return;
+    if (node.req && !this.passiveNodes.has(node.req)) return;
+    this.passivePoints -= node.cost;
+    this.passiveNodes.add(id);
+    node.apply(this.player);
+    this.powerLevel++;
+    UI.showPassives();
+    UI.updateStatus();
   },
   checkEvolution() {
     const p = this.player; if (!p) return;
@@ -2135,6 +2489,14 @@ const Game = {
       this.shrineTimer = rand(14, 24);
       const a = rand(0, TAU); const r = rand(220, 420);
       this.shrines.push(new Shrine(this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r));
+    }
+    if (this.merchantCooldown > 0) this.merchantCooldown -= dt;
+    this.merchantTimer -= dt;
+    if (this.merchantTimer <= 0 && this.merchants.length < 1 && !this.bossActive) {
+      this.merchantTimer = rand(95, 130);
+      const a = rand(0, TAU); const r = rand(360, 560);
+      this.merchants.push(new Merchant(this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r));
+      this.transmit('MERCHANT', 'A rift trader opened nearby.', '#ffd23f');
     }
     if (this.biome.ambientRate > 0) {
       this.ambientTimer -= dt;
@@ -2328,6 +2690,8 @@ const Game = {
     this.hazards = this.hazards.filter(h => !h.dead);
     for (const s of this.shrines) s.update(dt);
     this.shrines = this.shrines.filter(s => !s.dead);
+    for (const m of this.merchants) m.update(dt);
+    this.merchants = this.merchants.filter(m => !m.dead);
     if (this.boss) { this.boss.update(dt); if (this.boss.dead) this.boss = null; }
     updateParticles(dt); updateFloatTexts(dt); updateScreenTexts(dt);
     this.handleCollisions();
@@ -2339,7 +2703,7 @@ const Game = {
       for (const e of this.enemies) {
         if (e.dead || b.hitSet.has(e)) continue;
         if (dist(b.x, b.y, e.x, e.y) < b.radius + e.radius) {
-          e.takeDamage(b.damage, Math.atan2(b.vy, b.vx)); b.hitSet.add(e);
+          e.takeDamage(b.damage, Math.atan2(b.vy, b.vx), b.element); b.hitSet.add(e);
           spawnParticles(b.x, b.y, 3, e.color, 150, 2, 0.2);
           if (b.pierce <= 0) {
             if (b.aoe) b.explode();
@@ -2445,6 +2809,7 @@ const Game = {
     for (const h of this.hazards) h.render();
     if (this.objectives) this.objectives.render();
     for (const s of this.shrines) s.render();
+    for (const m of this.merchants) m.render();
     for (const o of this.orbs) o.render();
     for (const item of this.loot) item.render();
     for (const b of this.bullets) b.render();
@@ -2566,12 +2931,12 @@ const Game = {
 
 const UI = {
   show(id) {
-    ['menu', 'pause', 'gameover', 'levelup', 'voidpact', 'corruption', 'archive'].forEach(name => {
+    ['menu', 'pause', 'gameover', 'levelup', 'voidpact', 'corruption', 'archive', 'inventory', 'passives', 'merchant'].forEach(name => {
       const el = document.getElementById(name);
       if (el) el.classList.add('hidden');
     });
     const hud = document.getElementById('hud');
-    if (id === 'menu' || id === 'gameover' || id === 'archive') hud.classList.add('hidden');
+    if (id === 'menu' || id === 'gameover' || id === 'archive' || id === 'inventory' || id === 'passives' || id === 'merchant') hud.classList.add('hidden');
     else hud.classList.remove('hidden');
     if (id !== 'hud') {
       const el = document.getElementById(id);
@@ -2593,6 +2958,7 @@ const UI = {
     this.updateCompass();
     this.updateBuffs();
     this.updateMeta();
+    this.updateStatus();
     this.updateObjective();
     this.updateRival();
     this.updateCorruption();
@@ -2644,6 +3010,17 @@ const UI = {
       chip.textContent = c.name;
     }
   },
+  updateStatus() {
+    const p = Game.player; if (!p) return;
+    const skillCount = document.getElementById('skill-count');
+    if (skillCount) {
+      const ready = p.activeSkills.filter(id => (p.skillCooldowns[id] || 0) <= 0).length;
+      const next = p.activeSkills.map(id => p.skillCooldowns[id] || 0).filter(v => v > 0).sort((a,b)=>a-b)[0] || 0;
+      skillCount.textContent = `${ready}/${p.activeSkills.length} SKILLS${next ? ' CD ' + next.toFixed(0) + 's' : ''}`;
+    }
+    const def = document.getElementById('defense-readout');
+    if (def) def.textContent = `A${Math.round(p.armor)} E${Math.round(p.evasion*100)} ES${Math.round(p.energyShield)}/${Math.round(p.maxEnergyShield)} P${Game.passiveNodes ? Game.passiveNodes.size : 0}/${PASSIVE_NODES.length}`;
+  },
   updateObjective() {
     const panel = document.getElementById('objective-hud');
     if (!panel) return;
@@ -2682,8 +3059,8 @@ const UI = {
     const c = document.getElementById('buff-icons');
     if (!c) return;
     const p = Game.player; if (!p) return;
-    const labels = { berserk:'BERSERK', shield:'SHIELD', chronos:'CHRONOS', frenzy:'FRENZY' };
-    const colors = { berserk:'#ff0040', shield:'#00f0ff', chronos:'#b794f6', frenzy:'#ffd23f' };
+    const labels = { berserk:'BERSERK', shield:'SHIELD', chronos:'CHRONOS', frenzy:'FRENZY', focus:'FOCUS' };
+    const colors = { berserk:'#ff0040', shield:'#00f0ff', chronos:'#b794f6', frenzy:'#ffd23f', focus:'#ffd23f' };
     let html = '';
     for (const k of Object.keys(p.buffs)) {
       if (p.buffs[k] <= 0) continue;
@@ -2727,6 +3104,78 @@ const UI = {
   showArchive() {
     this.renderArchive();
     this.show('archive');
+  },
+  showInventory() {
+    this.renderInventory();
+    this.show('inventory');
+  },
+  renderInventory() {
+    const grid = document.getElementById('inventory-grid');
+    const summary = document.getElementById('equipment-summary');
+    if (!grid || !summary) return;
+    const equipped = GEAR_SLOTS.map(slot => Game.equipment[slot] ? `${SLOT_NAMES[slot]}: ${Game.equipment[slot].name}` : `${SLOT_NAMES[slot]}: empty`).join(' | ');
+    summary.textContent = equipped;
+    grid.innerHTML = '';
+    const equippedItems = Object.values(Game.equipment);
+    for (const item of [...equippedItems, ...Game.inventory]) {
+      const equippedNow = equippedItems.includes(item);
+      const card = document.createElement('div');
+      card.className = 'gear-card';
+      card.style.borderColor = item.color;
+      card.innerHTML = `<div class="gear-rarity" style="color:${item.color}">${item.rarityName} ${SLOT_NAMES[item.slot]}</div><div class="gear-name">${item.name}${equippedNow ? ' (EQUIPPED)' : ''}</div><div class="gear-stats">${formatGearStats(item)}</div><div class="gear-actions"></div>`;
+      const actions = card.querySelector ? card.querySelector('.gear-actions') : null;
+      const equip = document.createElement('button');
+      equip.className = 'mini-btn'; equip.textContent = equippedNow ? 'UNEQUIP' : 'EQUIP';
+      equip.onclick = () => equippedNow ? Game.unequipItem(item.slot) : Game.equipItem(item.id);
+      const sell = document.createElement('button');
+      sell.className = 'mini-btn'; sell.textContent = 'SELL';
+      sell.disabled = equippedNow;
+      sell.onclick = () => Game.sellItem(item.id);
+      if (actions) { actions.appendChild(equip); actions.appendChild(sell); }
+      else { card.appendChild(equip); card.appendChild(sell); }
+      grid.appendChild(card);
+    }
+    if (!grid.children.length) grid.innerHTML = '<div class="empty-note">No gear yet. Elites, rivals, and merchants are your best source.</div>';
+  },
+  showPassives() {
+    this.renderPassives();
+    this.show('passives');
+  },
+  renderPassives() {
+    const grid = document.getElementById('passive-grid');
+    const points = document.getElementById('passive-points');
+    if (!grid || !points) return;
+    points.textContent = Game.passivePoints;
+    grid.innerHTML = '';
+    for (const node of PASSIVE_NODES) {
+      const owned = Game.passiveNodes && Game.passiveNodes.has(node.id);
+      const locked = node.req && (!Game.passiveNodes || !Game.passiveNodes.has(node.req));
+      const card = document.createElement('button');
+      card.className = 'passive-node' + (owned ? ' owned' : '') + (locked ? ' locked' : '');
+      card.innerHTML = `<span>${node.name}</span><small>${node.desc}</small><b>${owned ? 'OWNED' : locked ? 'LOCKED' : node.cost + ' PT'}</b>`;
+      card.onclick = () => Game.buyPassive(node.id);
+      grid.appendChild(card);
+    }
+  },
+  showMerchant(merchant) {
+    this.renderMerchant(merchant);
+    this.show('merchant');
+  },
+  renderMerchant(merchant) {
+    const grid = document.getElementById('merchant-grid');
+    if (!grid || !merchant) return;
+    grid.innerHTML = '';
+    for (let i = 0; i < merchant.stock.length; i++) {
+      const item = merchant.stock[i];
+      const cost = item.value * 2;
+      const card = document.createElement('button');
+      card.className = 'gear-card merchant-card';
+      card.style.borderColor = item.color;
+      card.innerHTML = `<span class="gear-rarity" style="color:${item.color}">${item.rarityName} ${SLOT_NAMES[item.slot]}</span><span class="gear-name">${item.name}</span><span class="gear-stats">${formatGearStats(item)}</span><b>${cost} SHARDS</b>`;
+      card.onclick = () => Game.buyMerchantItem(i);
+      grid.appendChild(card);
+    }
+    if (!merchant.stock.length) grid.innerHTML = '<div class="empty-note">Sold out. The trader fades soon.</div>';
   },
   renderArchive() {
     const shards = document.getElementById('archive-shards');
