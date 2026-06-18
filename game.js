@@ -103,6 +103,14 @@ const Audio = {
   damage() { this.tone(150, 'sawtooth', 0.2, 0.08, 50); },
   bossWarn() { this.tone(100, 'sawtooth', 0.5, 0.04, 200); },
   pickup() { this.tone(600, 'sine', 0.04, 0.02, 900); },
+  lastShotAt: 0,
+  softShoot() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastShotAt < 0.085) return;
+    this.lastShotAt = now;
+    this.tone(620, 'triangle', 0.028, 0.010, 360);
+  },
 };
 
 const Input = {
@@ -326,7 +334,7 @@ class Player {
     if (this.trail.length > 8) this.trail.shift();
   }
   fire() {
-    Audio.shoot();
+    Audio.softShoot();
     this.shotCount++;
     const spread = this.multishot > 1 ? 0.15 : 0;
     const start = this.angle - spread * (this.multishot - 1) / 2;
@@ -1035,31 +1043,31 @@ class Boss {
   }
   wardenAttacks(pa, bs) {
     if (this.attackPattern === 0 && this.attackTimer <= 0) {
-      this.attackTimer = Math.max(0.8, 1.5 - this.phase * 0.2);
-      const count = 7 + this.phase;
+      this.attackTimer = Math.max(1.0, 1.75 - this.phase * 0.18);
+      const count = 5 + this.phase;
       for (let i = -Math.floor(count/2); i <= Math.floor(count/2); i++) {
         const a = pa + i * 0.14;
         Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs, Math.sin(a) * bs));
       }
       Audio.shoot();
     } else if (this.attackPattern === 1 && this.attackTimer <= 0) {
-      this.attackTimer = 0.08 - this.phase * 0.01;
+      this.attackTimer = 0.14 - this.phase * 0.012;
       this.spiralAngle += 0.3;
-      const arms = 1 + this.phase;
+      const arms = this.phase >= 3 ? 3 : 2;
       for (let i = 0; i < arms; i++) {
         const a = this.spiralAngle + (i / arms) * TAU;
         Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs, Math.sin(a) * bs));
       }
     } else if (this.attackPattern === 2 && this.attackTimer <= 0) {
-      this.attackTimer = 0.15 - this.phase * 0.02;
+      this.attackTimer = 0.24 - this.phase * 0.025;
       const s = bs * 1.3;
       for (let i = -1; i <= 1; i++) {
         const a = pa + i * 0.1;
         Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * s, Math.sin(a) * s));
       }
       if (this.phase >= 3) {
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * TAU + Game.time;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + Game.time;
           Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs * 0.7, Math.sin(a) * bs * 0.7));
         }
       }
@@ -1067,10 +1075,10 @@ class Boss {
   }
   splitterAttacks(pa, bs, dt) {
     this.summonTimer -= dt;
-    const summonRate = [4, 3, 2][this.phase - 1];
+    const summonRate = [6, 5, 4][this.phase - 1];
     if (this.summonTimer <= 0) {
       this.summonTimer = summonRate;
-      const count = 2 + this.phase;
+      const count = 1 + this.phase;
       for (let i = 0; i < count; i++) {
         const a = rand(0, TAU);
         Game.enemies.push(new Enemy(this.x + Math.cos(a) * 40, this.y + Math.sin(a) * 40, 'splitter'));
@@ -1078,8 +1086,8 @@ class Boss {
       spawnFloatText(this.x, this.y, 'SUMMON', this.color, 18);
     }
     if (this.attackTimer <= 0) {
-      this.attackTimer = Math.max(0.6, 1.2 - this.phase * 0.2);
-      const count = 5 + this.phase * 2;
+      this.attackTimer = Math.max(0.85, 1.45 - this.phase * 0.18);
+      const count = 4 + this.phase;
       for (let i = 0; i < count; i++) {
         const a = pa + (i - count/2) * 0.12;
         Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs, Math.sin(a) * bs));
@@ -1088,10 +1096,10 @@ class Boss {
     }
   }
   stormAttacks(pa, bs, dt) {
-    this.spiralAngle += dt * (1.2 + this.phase * 0.4);
+    this.spiralAngle += dt * (0.9 + this.phase * 0.32);
     if (this.attackTimer <= 0) {
-      this.attackTimer = 0.06;
-      const arms = 3 + this.phase;
+      this.attackTimer = 0.12;
+      const arms = 2 + this.phase;
       for (let i = 0; i < arms; i++) {
         const a = this.spiralAngle + (i / arms) * TAU;
         Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs * 0.9, Math.sin(a) * bs * 0.9));
@@ -1100,9 +1108,9 @@ class Boss {
     if (this.phase >= 2) {
       this.radialTimer -= dt;
       if (this.radialTimer <= 0) {
-        this.radialTimer = 4;
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * TAU;
+        this.radialTimer = 5.5;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * TAU;
           Game.enemyBullets.push(new EnemyBullet(this.x, this.y, Math.cos(a) * bs, Math.sin(a) * bs));
         }
         Audio.shoot();
@@ -1207,14 +1215,14 @@ const RIVAL_ARCHETYPES = [
 ];
 
 const CORRUPTION_POOL = [
-  { id:'waveflood', name:'WAVEFLOOD', icon:'WF', desc:'Enemy waves arrive faster forever.', apply:g=>{ g.corruptionSpawnMult *= 0.82; } },
-  { id:'armoredhorde', name:'ARMORED HORDE', icon:'AR', desc:'Enemies shave damage off each hit.', apply:g=>{ g.enemyArmor += 0.18; } },
+  { id:'waveflood', name:'WAVEFLOOD', icon:'WF', desc:'Enemy waves arrive with a tighter rhythm.', apply:g=>{ g.corruptionSpawnMult *= 0.92; } },
+  { id:'armoredhorde', name:'ARMORED HORDE', icon:'AR', desc:'A few enemies shave damage off each hit.', apply:g=>{ g.enemyArmor += 0.10; } },
   { id:'unstablexp', name:'UNSTABLE XP', icon:'UX', desc:'XP fades faster, but contracts pay more shards.', apply:g=>{ g.unstableXp = true; g.shardBonus *= 1.15; } },
   { id:'mirrorpulse', name:'MIRROR PULSE', icon:'MP', desc:'Some enemy shots bend back toward you.', apply:g=>{ g.mirrorPulse = true; } },
   { id:'collapsingvoid', name:'COLLAPSING VOID', icon:'CV', desc:'Stray too far from the run center and the void bites.', apply:g=>{ g.collapseTier++; } },
-  { id:'rivalfury', name:'RIVAL FURY', icon:'RF', desc:'The rival levels faster and hunts objectives harder.', apply:g=>{ g.rivalAggro += 0.3; } },
-  { id:'elitebloom', name:'ELITE BLOOM', icon:'EB', desc:'Elite enemies become much more common.', apply:g=>{ g.eliteBonus += 0.09; } },
-  { id:'bossblood', name:'BOSS BLOOD', icon:'BB', desc:'Bosses gain extra armor plates.', apply:g=>{ g.bossArmorBonus += 0.006; } },
+  { id:'rivalfury', name:'RIVAL FURY', icon:'RF', desc:'The rival contests objectives harder.', apply:g=>{ g.rivalAggro += 0.18; } },
+  { id:'elitebloom', name:'ELITE BLOOM', icon:'EB', desc:'Elite enemies appear more often.', apply:g=>{ g.eliteBonus += 0.045; } },
+  { id:'bossblood', name:'BOSS BLOOD', icon:'BB', desc:'Bosses gain a few extra armor plates.', apply:g=>{ g.bossArmorBonus += 0.003; } },
 ];
 
 const BOSS_MODIFIERS = [
@@ -1319,7 +1327,7 @@ class Director {
     Game.directorBias = { ...this.profile };
   }
   chooseEnemyType(roster) {
-    const counterChance = clamp((Game.depth - 4) / 24, 0, 0.62);
+    const counterChance = clamp((Game.depth - 7) / 34, 0, 0.42);
     if (Math.random() < counterChance) {
       const p = this.profile;
       const weighted = [
@@ -1342,7 +1350,7 @@ class Director {
   }
   eliteChance() {
     const pressure = Math.max(...Object.values(this.profile));
-    return clamp((Game.time - 35) / 360 + Game.depth * 0.006 + pressure * 0.08 + Game.eliteBonus, 0, 0.45);
+    return clamp((Game.time - 55) / 520 + Game.depth * 0.004 + pressure * 0.045 + Game.eliteBonus, 0, 0.28);
   }
   eliteAffix() {
     const affixes = ['fast', 'splitting', 'shielded'];
@@ -1387,7 +1395,7 @@ class RivalSurvivor {
     this.maxHealth = archetype.id === 'bulwark' ? 150 : 100;
     this.health = this.maxHealth;
     this.speed = 230 * archetype.speed;
-    this.fireRate = 0.42 * archetype.fire;
+    this.fireRate = 0.72 * archetype.fire;
     this.fireTimer = 0.8; this.dashTimer = 2;
     this.damage = 1.4 * archetype.damage;
     this.multishot = 1; this.pierce = 0;
@@ -1471,16 +1479,16 @@ class RivalSurvivor {
     if (this.fireTimer > 0) return;
     const pressure = Game.objectives && Game.objectives.active && Game.objectives.active.type === 'cache';
     const canDuel = this.attackPlayerTimer <= 0 || pressure || Game.hasCorruption('rivalfury');
-    const target = canDuel && dist(this.x, this.y, Game.player.x, Game.player.y) < 520 && Math.random() < 0.32 + Game.rivalAggro * 0.12
+    const target = canDuel && dist(this.x, this.y, Game.player.x, Game.player.y) < 480 && Math.random() < 0.18 + Game.rivalAggro * 0.08
       ? Game.player
       : this.findTargetEnemy();
     if (!target) return;
-    this.fireTimer = Math.max(0.12, this.fireRate - this.level * 0.012);
-    if (target === Game.player) this.attackPlayerTimer = rand(2.4, 4.6);
+    this.fireTimer = Math.max(0.32, this.fireRate - this.level * 0.007);
+    if (target === Game.player) this.attackPlayerTimer = rand(3.8, 6.4);
     const a = angleTo(this.x, this.y, target.x, target.y);
-    const count = this.multishot;
-    const spread = count > 1 ? 0.12 : 0;
-    const speed = 560 + this.level * 12;
+    const count = Math.min(this.multishot, target === Game.player ? 2 : 3);
+    const spread = count > 1 ? 0.16 : 0;
+    const speed = 500 + this.level * 8;
     for (let i = 0; i < count; i++) {
       const aa = a + (i - (count - 1) / 2) * spread;
       Game.rivalBullets.push(new RivalBullet(this.x + Math.cos(aa) * this.radius, this.y + Math.sin(aa) * this.radius,
@@ -1496,10 +1504,10 @@ class RivalSurvivor {
   }
   upgrade() {
     const id = this.archetype.id;
-    if (id === 'storm') { this.fireRate *= 0.88; if (this.level % 3 === 0) this.multishot++; }
+    if (id === 'storm') { this.fireRate *= 0.93; if (this.level % 4 === 0) this.multishot++; }
     else if (id === 'bulwark') { this.maxHealth += 32; this.health += 32; this.damage += 0.3; }
     else if (id === 'hunter') { this.speed *= 1.06; this.damage += 0.45; }
-    else if (id === 'leech') { this.maxHealth += 18; this.fireRate *= 0.93; this.damage += 0.22; }
+    else if (id === 'leech') { this.maxHealth += 18; this.fireRate *= 0.96; this.damage += 0.22; }
     else { this.multishot += this.level % 4 === 0 ? 1 : 0; this.pierce++; this.speed *= 1.03; }
     if (this.level === 4) this.evolution = this.style + ' I';
     if (this.level === 8) this.evolution = this.style + ' II';
@@ -1618,7 +1626,7 @@ class ObjectiveManager {
       if (o.progress >= o.marked.length) this.complete('MARKS ERASED');
     } else if (o.type === 'defend') {
       if (playerD < o.radius) o.progress += dt;
-      if (Math.random() < dt * 1.5) Game.spawnEnemy();
+      if (Math.random() < dt * 0.45 && Game.enemies.length < Game.getEnemyCap() * 0.75) Game.spawnEnemy();
       if (o.progress >= o.goal) this.complete('SURGE HELD');
     } else if (o.type === 'extract') {
       if (playerD < o.radius) o.progress += dt;
@@ -1786,8 +1794,8 @@ const Game = {
     this.bossKillTime = this.time;
     this.showBossBar = false;
     this.bossTier++;
-    this.bossTimer = Math.max(34, 58 - this.bossTier * 2.2);
-    this.spawnTimer = Math.min(this.spawnTimer, 0.8);
+    this.bossTimer = Math.max(42, 64 - this.bossTier * 1.6);
+    this.spawnTimer = Math.max(this.spawnTimer, 1.6);
     Profile.data.stats.totalBossKills++;
     Profile.data.stats.bestDepth = Math.max(Profile.data.stats.bestDepth || 0, this.depth);
     const shards = Profile.addShards(45 + this.bossTier * 12);
@@ -1796,7 +1804,8 @@ const Game = {
     if (this.state === 'playing') this.offerCorruption();
   },
   offerCorruption() {
-    const available = CORRUPTION_POOL.filter(c => !this.corruptions.some(active => active.id === c.id));
+    const calmFirstBoss = ['armoredhorde', 'unstablexp', 'collapsingvoid', 'bossblood'];
+    const available = CORRUPTION_POOL.filter(c => !this.corruptions.some(active => active.id === c.id) && (this.bossTier > 1 || calmFirstBoss.includes(c.id)));
     const pool = available.length >= 3 ? available : CORRUPTION_POOL;
     this.pendingCorruptions = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
     this.state = 'corruption';
@@ -1923,7 +1932,7 @@ const Game = {
       if (this.surge.id === 'bulletrain') {
         this.surge.rainTimer -= dt;
         if (this.surge.rainTimer <= 0) {
-          this.surge.rainTimer = 0.35;
+          this.surge.rainTimer = 0.8;
           const bx = this.player.x + rand(-W/2 + 40, W/2 - 40);
           Game.enemyBullets.push(new EnemyBullet(bx, this.player.y - H/2 - 20, rand(-30, 30), 280));
         }
@@ -2039,8 +2048,11 @@ const Game = {
     this.processChoices();
   },
   applyVoidUpgrade(id) { this.applyUpgrade(id); },
+  getEnemyCap() {
+    return Math.floor(30 + this.depth * 2.2 + this.biomeLoopTier * 6 + this.corruptions.length * 2);
+  },
   spawnEnemy() {
-    const maxActive = 42 + Math.floor(this.depth * 4.5) + this.biomeLoopTier * 12;
+    const maxActive = this.getEnemyCap();
     if (this.enemies.length >= maxActive) return;
     const cl = Game.cam.x - W/2 - 40, cr = Game.cam.x + W/2 + 40;
     const ct = Game.cam.y - H/2 - 40, cb = Game.cam.y + H/2 + 40;
@@ -2071,11 +2083,11 @@ const Game = {
   },
   recalcScaling(dt) {
     // --- depth: unified measure of how far into the run we are ---
-    this.depth = this.time / 60 + this.powerLevel * 0.5 + this.bossTier * 2 + this.biomeLoopTier * 1.5;
+    this.depth = this.time / 75 + this.powerLevel * 0.38 + this.bossTier * 1.25 + this.biomeLoopTier * 1.2;
 
     // --- threat: damage multiplier the world deals. Grows with depth AND player power ---
     // The stronger the build, the faster threat rises — self-balancing.
-    this.threat = 1 + this.depth * 0.045 + this.powerLevel * 0.035 + this.corruptions.length * 0.035;
+    this.threat = 1 + this.depth * 0.038 + this.powerLevel * 0.025 + this.corruptions.length * 0.025;
 
     // --- Enemy HP scales against the player's REAL damage output ---
     // Compute expected DPS directly from stats: this is what makes "too many projectiles
@@ -2087,9 +2099,9 @@ const Game = {
       const dmgPerHit = p.bulletDamage * evoMult * (Game.pactDamageMult || 1) * (p.buffs.berserk ? 3 : 1);
       const shotsPerSec = (1 / p.fireRate) * p.multishot;
       const expectedDPS = dmgPerHit * shotsPerSec;
-      const killTime = clamp(0.45 + this.depth * 0.026 + this.corruptions.length * 0.035, 0.45, 2.2); // baseline enemy dies in ~this many seconds
+      const killTime = clamp(0.42 + this.depth * 0.018 + this.corruptions.length * 0.025, 0.42, 1.65); // baseline enemy dies in ~this many seconds
       const baseHp = 2;                                  // a drone's base HP
-      const mult = clamp((expectedDPS * killTime) / baseHp, 1, 85);
+      const mult = clamp((expectedDPS * killTime) / baseHp, 1, 55);
       this.enemyHpMult = mult * this.surgeHpMult;
     }
   },
@@ -2132,10 +2144,10 @@ const Game = {
     if (!this.bossActive && this.bossCountdown <= 0 && this.time - this.bossKillTime > 3) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        const burst = 1 + Math.floor(this.depth / 13) + (this.hasCorruption('waveflood') ? 1 : 0);
+        const burst = this.depth > 18 && this.enemies.length < this.getEnemyCap() * 0.55 ? 2 : 1;
         for (let i = 0; i < burst; i++) this.spawnEnemy();
         // Spawn rate scales with depth (uncapped floor), modulated by pacts.
-        this.spawnTimer = Math.max(0.1, (2.0 - this.time * 0.015 - this.depth * 0.036) * this.pactSpawnMod * this.corruptionSpawnMult);
+        this.spawnTimer = Math.max(0.38, (2.15 - this.time * 0.006 - this.depth * 0.018) * this.pactSpawnMod * this.corruptionSpawnMult);
       }
       this.bossTimer -= dt;
       if (this.bossTimer <= 0) {
